@@ -399,6 +399,19 @@ capabilities:
           checks:
             - web: 'apps/web/tests/lists.spec.ts::a crashed list panel leaves the header and navigation working'
             - web: 'apps/web/src/components/dashboard/ListsPanel.test.ts::contains a crash to the panel and rebuilds it on Try again'
+    'The dashboard header stays in place between dashboard pages':
+      reason: 'In-site navigation and rendering in the browser (D13 Not formalized); its flows move to the Lists entry in 9.4.'
+      scenarios:
+        'Moving between dashboard pages keeps the header':
+          pending: '9.4'
+        'The current page is highlighted after a move':
+          pending: '9.4'
+        'Back and forward keep the header':
+          pending: '9.4'
+        'Header stays on a small screen':
+          pending: '9.4'
+        'Several moves, one account check':
+          pending: '9.4'
     'Lists are part of the dashboard navigation':
       reason: 'Navigation, layout and touch handling in the browser (D13 Not formalized); out-of-order loads are modelled in 8.2.'
       scenarios:
@@ -426,6 +439,10 @@ capabilities:
         'Visitor opens a list address':
           checks:
             - web: 'apps/web/tests/list-address.spec.ts::a visitor is sent to sign in before dashboard content'
+        'Home shows the lists':
+          pending: '9.4'
+        'The old lists address':
+          pending: '9.4'
     'List pages load without blocking the dashboard':
       scenarios:
         'Slow server':
@@ -543,6 +560,21 @@ capabilities:
               ],
           }
   observability:
+    'Panel loading is measured':
+      reason: 'Browser timing measurements (D13 Not formalized); tested on what is reported.'
+      scenarios:
+        'Home after a full page load':
+          pending: '9.4'
+        'Settings after an in-site navigation':
+          pending: '9.4'
+        'The dashboard header across navigation':
+          pending: '9.4'
+        'Panel that fails to load its data':
+          pending: '9.4'
+        'Leaving before a panel is ready':
+          pending: '9.4'
+        'Unknown panel name':
+          pending: '9.4'
     'Telemetry never exposes secrets or personal data':
       reason: 'Telemetry content filtering (D13 Not formalized); tested on what is actually emitted.'
       scenarios:

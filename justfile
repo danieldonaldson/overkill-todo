@@ -415,7 +415,7 @@ protocols:
 
 # Formal coverage (OT-013 D13): every list scenario names a proof, model, replay or
 # test (with why no proof applies) that exists and runs; docs/formal-coverage.yaml.
-# Runs the script's fixture tests first. `--final` refuses pending entries (task 9.1).
+# Runs the script's fixture tests first. `--final` refuses pending entries (task 10.1).
 [group('formal')]
 [doc('Every list scenario names a check that exists and runs (docs/formal-coverage.yaml).')]
 formal-coverage *args:

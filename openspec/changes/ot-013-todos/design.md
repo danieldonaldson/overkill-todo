@@ -498,10 +498,35 @@ The existing route-guard walk covers the Visitor case for future routes.
     invoked by `scripts/models.sh`.
   - An entry may be `pending: <task>` while that task is unticked. A pending entry
     for a ticked task, or any once the feature is done (`--final`, then the default
-    from task 9.1), fails.
+    from task 10.1), fails.
 - **Not formalized:** rendering, layout, CSS, SQL text, HTTP wiring, telemetry
   content filtering and third-party behaviour. Their requirements state their
   tests and why a proof or model does not apply.
+
+### D14. The dashboard home page is the lists overview (web)
+
+`/dashboard` shows the Member's lists with no list open, the view
+`/dashboard/lists` showed. `HomePanel`, a template placeholder, is removed.
+Account stats can go above the lists later.
+
+- `pages/dashboard/index.astro` renders `ListsPanel`, which treats `/dashboard`
+  as the overview: a new list replaces the address with `/dashboard/lists/<id>`
+  (D3), and deleting the open list or "Back to your lists" goes to `/dashboard`.
+- `pages/dashboard/lists/index.astro` is removed. `/dashboard/lists` sends the
+  browser to `/dashboard` (the web server's fallback if it does that already,
+  otherwise an explicit redirect in the Caddyfile and the Vite plugin), so one
+  page isn't recorded under two paths.
+- Navigation: no Home entry. Lists links to `/dashboard` and is marked there and
+  under `/dashboard/lists/`. In the specs, "Home" still means the page at
+  `/dashboard`.
+- Telemetry: the overview keeps the page template `/dashboard`, and its panel
+  is measured as `ListsPanel`. `HomePanel` leaves the island allowlist. There is
+  no production yet, so no old page still sends it.
+- **Rejected: redirect `/dashboard` to `/dashboard/lists`.** A static page can
+  only redirect after loading, which shows a flash, and stats need `/dashboard`
+  later anyway.
+- **Rejected: keep Home with a summary of lists.** That's two views of the same
+  lists, and a summary is the stats work.
 
 ## Risks / Trade-offs
 

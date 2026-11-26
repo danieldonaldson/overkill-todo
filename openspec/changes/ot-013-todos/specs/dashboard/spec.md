@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: A crashing panel is contained
-When a dashboard panel (Home, Lists, Settings, Admin) or the dashboard header fails
+When a dashboard panel (Lists, Settings, Admin) or the dashboard header fails
 with a script error while it is shown or updated, the dashboard SHALL replace
 only that part with a short message and a "Try again" action, and SHALL keep
 the rest of the dashboard (header, navigation, other pages) working. "Try again"
@@ -14,7 +14,7 @@ register, verification, password reset and set-password pages.
 #### Scenario: Settings panel crashes
 - **WHEN** the Settings panel throws a script error while it is shown
 - **THEN** the panel area shows a short failure message with "Try again"
-- **AND** the header and navigation still work, and moving to Home shows Home normally
+- **AND** the header and navigation still work, and moving to Home shows the lists normally
 
 #### Scenario: Try again succeeds
 - **WHEN** a Member chooses "Try again" after a panel failed because of a temporary problem
@@ -44,6 +44,34 @@ register, verification, password reset and set-password pages.
 - **WHEN** the panel showing a list throws a script error
 - **THEN** its area shows the failure message with "Try again", and the header and navigation still work
 
+### Requirement: The dashboard header stays in place between dashboard pages
+When a Member moves from one dashboard page to another using the dashboard
+navigation or the browser's back and forward buttons, the dashboard SHALL keep
+its header and navigation on screen without rebuilding them, SHALL replace only
+the page content, and SHALL NOT show a full-screen loading indicator.
+
+#### Scenario: Moving between dashboard pages keeps the header
+- **WHEN** a Member on the dashboard Home page selects Settings in the navigation
+- **THEN** the Settings content is shown
+- **AND** the header and navigation were not removed or redrawn during the move
+- **AND** no full-screen loading indicator appeared
+
+#### Scenario: The current page is highlighted after a move
+- **WHEN** a Member moves from Home to Settings
+- **THEN** the navigation marks Settings as the current page and no longer marks Lists
+
+#### Scenario: Back and forward keep the header
+- **WHEN** a Member moves from Home to Settings and then presses the browser's back button
+- **THEN** the Home content is shown, Lists is marked as the current page, and the header was not rebuilt
+
+#### Scenario: Header stays on a small screen
+- **WHEN** a Member on a phone-width screen moves between dashboard pages
+- **THEN** the compact navigation stays in place and marks the new current page
+
+#### Scenario: Several moves, one account check
+- **WHEN** a Member opens the dashboard and then moves Home → Settings → Home
+- **THEN** the server was asked who is signed in at most once
+
 ## ADDED Requirements
 
 ### Requirement: Lists are part of the dashboard navigation
@@ -51,6 +79,17 @@ The dashboard navigation SHALL include Lists. A list page SHALL show the
 Member's lists in a picker, marking the open one, next to its todos. On a
 phone-width screen the picker SHALL be a drawer. Moving between lists SHALL
 keep the dashboard header in place, as for other dashboard pages.
+The dashboard home page (`/dashboard`) SHALL show the Member's lists with no
+list open. The navigation's Lists entry SHALL lead there and be marked there
+and on every list page; there SHALL be no separate Home entry.
+
+#### Scenario: Home shows the lists
+- **WHEN** a Member opens `/dashboard`
+- **THEN** their lists, or the empty state, are shown with no list open, Lists is marked as the current page, and no placeholder text is shown
+
+#### Scenario: The old lists address
+- **WHEN** a Member opens `/dashboard/lists`
+- **THEN** they land on `/dashboard` with Lists marked as the current page
 
 #### Scenario: Open Lists from the navigation
 - **WHEN** a Member selects Lists in the navigation

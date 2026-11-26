@@ -163,8 +163,19 @@ deleted elsewhere are handled; concurrent moves settle on one order.
 - [ ] 8.5 Termination: the seeded tests drain both queues under fair answers for 10,000 seeds; name them in the manifest as the check for draining.
 - [ ] 8.6 `just models`, `just test-web`, `just formal-coverage` and `just ci` green; record runtime and bounds.
 
-## 9. Feature done
+## 9. Slice 9: lists on the dashboard home page
 
-- [ ] 9.1 Every scenario in the spec deltas is delivered by a slice above and has a test; list any exception with its reason. `just formal-coverage --final` is green and becomes the default in `just ci` and CI. Verify by walking the specs against the tests and the manifest.
-- [ ] 9.2 README, `backend/ARCHITECTURE.md` and the threat model match what was built, and the first-deploy checks are recorded. There is no flag to remove (D11). Verify with `just ci`.
-- [ ] 9.3 Archive the change with `/opsx:archive`, and verify with `openspec validate --specs --strict` and `just formal-coverage`, which now reads `openspec/specs/`.
+Delivers: D14; "Home shows the lists", "The old lists address", and the
+revised navigation, crash and panel-loading scenarios.
+
+- [ ] 9.1 `/dashboard` renders `ListsPanel` as the overview; remove `pages/dashboard/lists/index.astro` and make `/dashboard/lists` land on `/dashboard` (record in D14 whether the fallback was enough). New-list address replacement, delete-open-list and "Back to your lists" use `/dashboard`. Update `ListsPanel` tests. Verify with `just test-web` and the list-address spec under `astro preview`.
+- [ ] 9.2 Remove `HomePanel` and its test; drop it from `client_islands.json`, `ISLAND_TEMPLATES` and the backend island allowlist, moving the backend and reporter tests that use it as a sample name to `ListsPanel`. Verify with `just test` and `just test-web`.
+- [ ] 9.3 Navigation: remove Home; Lists → `/dashboard`, marked on `/dashboard` and `/dashboard/lists/*`. Update `DashboardNav` tests.
+- [ ] 9.4 Flows: update the Playwright specs that pass through Home (dashboard, dashboard-optimistic, navigation-timing, web-vitals, analytics, browser-errors, token-refresh, list-address, integration signup/lists), and add the two new scenarios. Replace the `pending: '9.4'` entries in `docs/formal-coverage.yaml` with the tests that check them. Verify with `just e2e` and `just formal-coverage`.
+- [ ] 9.5 README if it mentions the placeholder; `just ci` green.
+
+## 10. Feature done
+
+- [ ] 10.1 Every scenario in the spec deltas is delivered by a slice above and has a test; list any exception with its reason. `just formal-coverage --final` is green and becomes the default in `just ci` and CI. Verify by walking the specs against the tests and the manifest.
+- [ ] 10.2 README, `backend/ARCHITECTURE.md` and the threat model match what was built, and the first-deploy checks are recorded. There is no flag to remove (D11). Verify with `just ci`.
+- [ ] 10.3 Archive the change with `/opsx:archive`, and verify with `openspec validate --specs --strict` and `just formal-coverage`, which now reads `openspec/specs/`.
