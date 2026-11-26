@@ -564,6 +564,12 @@ The existing route-guard walk covers the Visitor case for future routes.
   - **Draining (8.5):** the two-tab random test ("drains both queues and
     converges for every seed") fails when a queue doesn't empty. 10,000 seeds
     in 30 s (2026-11-27); `just test-web` runs 200.
+  - **In the gate (8.6, 2026-11-27):** `just models` runs its jobs together, so
+    there `list_queue`'s invariants take about 5 minutes, `list_loads`' about
+    1, and the witness for a success at n + 1 that changed nothing about 5.
+    They no longer bound the run's length alone. `just ci` green; a first run
+    failed one e2e flow (a new list's address not replaced within 5 s) while
+    the machine's load was above 20; it passed alone and in the full run.
 - **Coverage gate:** `docs/formal-coverage.yaml` is keyed by capability,
   requirement and scenario, plus P-35. `just formal-coverage` reads the spec
   deltas while the change is active and `openspec/specs/` once it is archived.

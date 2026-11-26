@@ -161,7 +161,7 @@ deleted elsewhere are handled; concurrent moves settle on one order.
 - [x] 8.3 Broken variants: `refetch_advances_queue`, `refetch_advances_draft`, `send_stale_version`, `apply_unmatched_version`, `no_rebase`, `retry_new_key`, `retry_after_reset`, `keep_dependents`, `drop_text`, `ignore_404`, `ignore_move_mismatch`, `apply_stale_load` and `shared_load_save_counter`. Each must fail an invariant in `scripts/models.sh`; a variant about endless reloads must break a stated bound on reloads, not a liveness claim.
 - [x] 8.4 Export random and witness ITF traces (conflict, 404, retry, late apply, move mismatch, stale load, reset) and replay them in Node-mode Vitest through `ListsEngine` and `MemoryListsServer`, with a transport that applies and answers in separate steps. Use a fake clock for timeouts. Compare `engine.snapshot()`, draft versions (from the returned `RenameDraft`s), sent requests and notices after every step; assert every outcome occurs. The account check lives in the store: test it there and name that test in the manifest. Not part of `just test-web`.
 - [x] 8.5 Termination: the seeded tests drain both queues under fair answers for 10,000 seeds; name them in the manifest as the check for draining.
-- [ ] 8.6 `just models`, `just test-web`, `just formal-coverage` and `just ci` green; record runtime and bounds.
+- [x] 8.6 `just models`, `just test-web`, `just formal-coverage` and `just ci` green; record runtime and bounds.
 
 ## 9. Slice 9: lists on the dashboard home page
 
