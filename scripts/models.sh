@@ -8,7 +8,10 @@
 #      initial state: Apalache takes about 4 minutes there and four times as
 #      long per further step, and a race needs 6. Random simulation (`quint
 #      run`, 100,000 traces of 30 steps) is its gate, and each of its broken
-#      variants must fail there.
+#      variants must fail there. The client models (list_queue.qnt,
+#      list_loads.qnt) are checked by random simulation only: their queues and
+#      answers are lists whose length Apalache needs to be constant, and their
+#      prototype took 616 s at 6 steps (OT-013 design D13).
 #   2. The old code's variants must still have counterexamples, so the
 #      invariants can't silently become vacuous.
 #   3. A deeper random search (`quint run`, 30 steps).
@@ -41,6 +44,15 @@ lw_invariants=(staleChangesNothing versionsMoveByOne movesKeepEveryTodoOnce repe
   listLimitHolds todoLimitHolds noListForPurgedAccount purgeLeavesNoLists
   writesStayWithTheirMember findListStaysWithItsMember noTodoOutlivesItsList
   listDeleteRefusesChangedCount openPositionsAreUnique)
+# The client models: the queue (two tabs, versions, conflicts, accounts) and
+# the loads beside it (counters, reloads, recovery).
+lq=models/list_queue.qnt
+lq_invariants=(noSilentOverwrite versionsAreSeenOrOwn noSelfConflict noTextIsLost
+  oneMessagePerFailure dependentsAreDropped onlyDependentsAreDropped queuedChangesAreShown
+  notFoundRemovesTheItem repeatsAreTheSame
+  oneRowPerAddition nothingAfterReset moveMismatchReloads quietTabsMatchTheServer)
+ll=models/list_loads.qnt
+ll_invariants=(staleLoadIsDropped reloadsAreOwed answersStayWithTheirList quietTabMatchesTheServer)
 traces=backend/target/model-traces
 max_jobs=${MODELS_JOBS:-$(nproc)}
 port=${MODELS_PORT_BASE:-8840}
@@ -191,6 +203,24 @@ spawn "no_key_check breaks repeatStoresOneRow, as it must (quint run)" fails --r
 spawn "no_deleted_check breaks noListForPurgedAccount, as it must (quint run)" fails --run $lw no_deleted_check noListForPurgedAccount
 spawn "no_todo_list_check breaks writesStayWithTheirMember, as it must (quint run)" fails --run $lw no_todo_list_check writesStayWithTheirMember
 spawn "no_neighbour_scope breaks writesStayWithTheirMember, as it must (quint run)" fails --run $lw no_neighbour_scope writesStayWithTheirMember
+spawn "list_queue keeps every invariant (quint run, 30 steps)" \
+  simulate $lq queue "${lq_invariants[@]}"
+spawn "list_loads keeps every invariant (quint run, 30 steps)" \
+  simulate $ll loads "${ll_invariants[@]}"
+# Each broken variant of the client models drops one rule of design D7.
+spawn "refetch_advances_queue breaks versionsAreSeenOrOwn, as it must (quint run)" fails --run $lq refetch_advances_queue versionsAreSeenOrOwn
+spawn "refetch_advances_draft breaks versionsAreSeenOrOwn, as it must (quint run)" fails --run $lq refetch_advances_draft versionsAreSeenOrOwn
+spawn "send_stale_version breaks noSelfConflict, as it must (quint run)" fails --run $lq send_stale_version noSelfConflict
+spawn "apply_unmatched_version breaks versionsAreSeenOrOwn, as it must (quint run)" fails --run $lq apply_unmatched_version versionsAreSeenOrOwn
+spawn "no_rebase breaks noSelfConflict, as it must (quint run)" fails --run $lq no_rebase noSelfConflict
+spawn "retry_new_key breaks oneRowPerAddition, as it must (quint run)" fails --run $lq retry_new_key oneRowPerAddition
+spawn "retry_after_reset breaks nothingAfterReset, as it must (quint run)" fails --run $lq retry_after_reset nothingAfterReset
+spawn "keep_dependents breaks dependentsAreDropped, as it must (quint run)" fails --run $lq keep_dependents dependentsAreDropped
+spawn "drop_text breaks noTextIsLost, as it must (quint run)" fails --run $lq drop_text noTextIsLost
+spawn "ignore_404 breaks notFoundRemovesTheItem, as it must (quint run)" fails --run $lq ignore_404 notFoundRemovesTheItem
+spawn "ignore_move_mismatch breaks moveMismatchReloads, as it must (quint run)" fails --run $lq ignore_move_mismatch moveMismatchReloads
+spawn "apply_stale_load breaks staleLoadIsDropped, as it must (quint run)" fails --run $ll apply_stale_load staleLoadIsDropped
+spawn "shared_load_save_counter breaks reloadsAreOwed, as it must (quint run)" fails --run $ll shared_load_save_counter reloadsAreOwed
 spawn "refresh_rotation traces exported" \
   quint run $rr --max-steps 20 --n-traces 300 --max-samples 300 \
   --out-itf "$traces/refresh_rotation_{seq}.itf.json" --verbosity 1

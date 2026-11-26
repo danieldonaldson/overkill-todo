@@ -305,6 +305,34 @@ Alternatives: **TanStack Query** gives caching and rollback snapshots, but a
 snapshot rollback loses later pending edits, and it has no notion of (b) in the
 Hypothesis. **Disabling a row while it saves** is simple, but not optimistic.
 
+**Frozen for the client models (8.1, 2026-11-26).** Reviewed against
+`engine.ts` while modelling it; one change and three accepted behaviours:
+
+- **Changed:** a todo's 404 on deleting it counted as success even when a
+  rename queued after the delete was dropped with it, so that text was lost
+  without a message. It now gets the usual message and "Try again" (regression
+  test in `engine.test.ts`). The panel can't normally submit such a rename, but
+  the engine's API can.
+- **Accepted: loads aren't account-checked**, only saves are. A tab whose
+  account was replaced may briefly show the lists of whoever signed in last in
+  this browser, until its own check resets it. Nothing from before a reset is
+  ever shown.
+- **Accepted: with its list not loaded** (a load answered 404 under another
+  account's cookie), a tab can't tell whether a save changed anything, so it
+  moves no later edit on. The cost is a needless "changed elsewhere" note,
+  never an overwrite.
+- **Accepted: list renames rebase without the "changed" check** that todo
+  saves have. A list's version moves only with its name, so a success at
+  n + 1 for the name asked for is that change.
+- **Accepted: a refresh landing while edits are queued** (possible only
+  behind a save to another list) moves the confirmed todo past a queued edit's
+  version. If that edit then finds its state already stored (another tab did
+  the same), the tab can't tell it made the new version, so later edits of the
+  todo, queued before the refresh or made after it on the version the queued
+  edit shows, stay behind and get a needless "changed elsewhere" note. Never an
+  overwrite. Preferring the newer confirmed version would let a refresh move a
+  queued edit, which (b) in the Hypothesis rules out.
+
 ### D8. List addresses (web, web image)
 
 `pages/dashboard/lists/index.astro` is the overview and
@@ -487,6 +515,37 @@ The existing route-guard walk covers the Visitor case for future routes.
     number of samples) as the gate for the queue models, with Apalache at 5 steps
     as a fast bounded check; each broken variant must fail the simulation within
     its sample count. To be decided in 8.1, with the model kept small.
+- **Client models (slice 8, 2026-11-26).** Bounds and runtimes are written at
+  the top of each model; measured on the developer machine, `quint run` with
+  the Rust backend.
+  - `list_queue.qnt`: two tabs, one list, todo IDs 1 to 5 with a limit of 3,
+    two additions, names 0 to 3 (3 answers 400), queues of 3, 8 requests,
+    5 loads, 2 sign-ins (accounts 1, 2 and signed out), and saves to another
+    list. Six initial states, three of them with tab 1 behind a change tab 2
+    made. Sends are not steps: the engine sends when a save is queued or the
+    previous one answered, and the model does the same. Otherwise a load could
+    land between "queued" and "sent", which the engine can't do. Fourteen
+    invariants over 100,000 traces of 30 steps: about 40 s. Eleven broken
+    variants, each failing within seconds.
+  - `list_loads.qnt`: one tab, two lists and the overview, four additions,
+    8 requests, 7 loads, 3 changes by other tabs. Four invariants over 100,000
+    traces in about 10 s. Two broken variants.
+  - **Apalache: none.** The models' queues and answers are lists, and Apalache
+    refuses a list whose length isn't constant (`Len(...)`). Rewriting them
+    into fixed arrays would move them away from the engine they are replayed
+    against, so random simulation is their only gate.
+  - **Simulation draws only valid parameters.** Drawing tab, todo, request and
+    load numbers at random left almost every step disabled near the bounds,
+    which made simulation a hundred times slower (35 against 3,000 traces a
+    second).
+  - **A refetch can only advance queued edits behind a save to another
+    list.** With sends eager, any queued edit of a list means a save to it is
+    in flight, so its load is dropped. Hence the saves to another list.
+  - **Not a variant: the 4.4 bug** (a success that asked for what n held moving
+    later edits to n + 1). Under eager sends it needs a load accepted behind a
+    save to another list and a particular interleaving after it, and random
+    simulation didn't reach it in 1.5 million traces. Its regression test in
+    `engine.test.ts` stays its check.
 - **Coverage gate:** `docs/formal-coverage.yaml` is keyed by capability,
   requirement and scenario, plus P-35. `just formal-coverage` reads the spec
   deltas while the change is active and `openspec/specs/` once it is archived.
