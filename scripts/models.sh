@@ -151,6 +151,21 @@ list_witnesses() { # traces ending in each rare outcome, for the replay and the 
   done
 }
 
+queue_witnesses() { # name count: traces ending in a rare outcome, for the client replay
+  local w=$1 n out status
+  for ((n = 1; n <= $2; n++)); do
+    out=$(quint run $lq --main=queue --invariant "$w" --max-steps 30 --max-samples 1000000 \
+      --backend=rust --out-itf "$traces/list_queue_witness_${w}_${n}_{seq}.itf.json" --verbosity 1 2>&1) &&
+      status=0 || status=$?
+    echo "$out"
+    if ((status == 0)) || ! grep -q '^\[violation\]' <<<"$out" ||
+      [[ ! -s $traces/list_queue_witness_${w}_${n}_0.itf.json ]]; then
+      echo "models: list_queue never reaches what $w rules out within 30 steps"
+      return 1
+    fi
+  done
+}
+
 rm -rf "$traces" && mkdir -p "$traces"
 echo "models: running every check, up to $max_jobs at a time"
 
@@ -207,6 +222,16 @@ spawn "list_queue keeps every invariant (quint run, 30 steps)" \
   simulate $lq queue "${lq_invariants[@]}"
 spawn "list_loads keeps every invariant (quint run, 30 steps)" \
   simulate $ll loads "${ll_invariants[@]}"
+spawn "list_queue traces exported" \
+  quint run $lq --main=queue --max-steps 30 --n-traces 300 --max-samples 300 --backend=rust \
+  --out-itf "$traces/list_queue_random_{seq}.itf.json" --verbosity 1
+# Witnesses for the replay: each rare outcome, and a success at n + 1 that
+# changed nothing (the slowest to find, about two minutes).
+for w in noStale noGone noListGone noLimit noInvalid noUnknown noEnded noRetryAnswered \
+  noLateApply noMoveMismatch noStaleLoad noSwitch; do
+  spawn "list_queue witness traces exported ($w)" queue_witnesses $w 3
+done
+spawn "list_queue witness traces exported (noDeclinedRebase)" queue_witnesses noDeclinedRebase 1
 # Each broken variant of the client models drops one rule of design D7.
 spawn "refetch_advances_queue breaks versionsAreSeenOrOwn, as it must (quint run)" fails --run $lq refetch_advances_queue versionsAreSeenOrOwn
 spawn "refetch_advances_draft breaks versionsAreSeenOrOwn, as it must (quint run)" fails --run $lq refetch_advances_draft versionsAreSeenOrOwn
@@ -232,6 +257,7 @@ echo "models: replaying the traces against Postgres"
   cargo nextest run -p persistence-postgres --test model_conformance --run-ignored only)
 
 # The client tests trust MemoryListsServer, so list_writes' traces run through
-# it too, for the operations it implements (apps/web/src/lib/lists/server-model.replay.ts).
-echo "models: replaying the list traces against MemoryListsServer"
+# it too, for the operations it implements (apps/web/src/lib/lists/server-model.replay.ts);
+# list_queue's run through ListsEngine on it (client-model.replay.ts).
+echo "models: replaying the list traces against MemoryListsServer and ListsEngine"
 (cd apps/web && MODEL_TRACES_DIR="$OLDPWD/$traces" pnpm exec vitest run --config vitest.models.config.ts)

@@ -319,7 +319,10 @@ async function runSeed(seed: number, refetchAdvancesQueue = false): Promise<void
 }
 
 describe('two-tab lists queue', () => {
-  it(`converges for ${SEEDS} seeds`, async () => {
+  // Also the check that queues drain (task 8.5): under answers that fail at
+  // random but not for ever, both tabs' queues empty (settle) for every seed.
+  // Run with VITE_HYPOTHESIS_SEEDS=10000 for the full check.
+  it('drains both queues and converges for every seed', async () => {
     for (let seed = 1; seed <= SEEDS; seed++) {
       await runSeed(seed)
     }

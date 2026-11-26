@@ -213,6 +213,7 @@ capabilities:
             - broken: 'models/list_queue.qnt::refetch_advances_queue'
             - broken: 'models/list_queue.qnt::refetch_advances_draft'
             - broken: 'models/list_queue.qnt::apply_unmatched_version'
+            - web: 'apps/web/src/lib/lists/client-model.replay.ts::replays every exported trace, step by step'
             - invariant: 'models/list_writes.qnt::staleChangesNothing'
             - invariant: 'models/list_writes.qnt::versionsMoveByOne'
             - broken: 'models/list_writes.qnt::no_version_check'
@@ -255,6 +256,7 @@ capabilities:
             - invariant: 'models/list_queue.qnt::quietTabsMatchTheServer'
             - invariant: 'models/list_queue.qnt::versionsAreSeenOrOwn'
             - invariant: 'models/list_queue.qnt::noSilentOverwrite'
+            - web: 'apps/web/src/lib/lists/client-model.replay.ts::replays every exported trace, step by step'
             - rust: 'backend/crates/persistence-postgres/tests/lists_integration.rs::renaming_different_todos_does_not_conflict'
         'Moved in one tab, renamed in another':
           checks:
@@ -274,6 +276,7 @@ capabilities:
             - invariant: 'models/list_queue.qnt::notFoundRemovesTheItem'
             - invariant: 'models/list_queue.qnt::oneMessagePerFailure'
             - broken: 'models/list_queue.qnt::ignore_404'
+            - web: 'apps/web/src/lib/lists/client-model.replay.ts::replays every exported trace, step by step'
             - web: 'apps/web/src/lib/lists/engine.test.ts::removes a todo deleted elsewhere'
             - web: 'apps/web/src/lib/lists/regressions.test.ts::undoes a failed move, and shows a todo completed or deleted elsewhere'
         'List deleted elsewhere':
@@ -282,6 +285,7 @@ capabilities:
             - invariant: 'models/list_queue.qnt::noTextIsLost'
             - invariant: 'models/list_queue.qnt::dependentsAreDropped'
             - broken: 'models/list_queue.qnt::drop_text'
+            - web: 'apps/web/src/lib/lists/client-model.replay.ts::replays every exported trace, step by step'
             - web: 'apps/web/src/lib/lists/engine.test.ts::shows list not found when a todo is deleted in a list deleted elsewhere'
             - web: 'apps/web/src/lib/lists/engine.test.ts::keeps every text queued on an addition whose list was deleted elsewhere'
             - web: 'apps/web/src/lib/lists/regressions.test.ts::drops every edit of a deleted list with one message and keeps the texts'
@@ -289,6 +293,7 @@ capabilities:
           checks:
             - invariant: 'models/list_queue.qnt::oneMessagePerFailure'
             - invariant: 'models/list_queue.qnt::notFoundRemovesTheItem'
+            - web: 'apps/web/src/lib/lists/client-model.replay.ts::replays every exported trace, step by step'
             - web: 'apps/web/src/lib/lists/engine.test.ts::deletes a todo at once, and a 404 counts as success'
     'Concurrent moves settle on one order':
       scenarios:
@@ -297,6 +302,7 @@ capabilities:
             - invariant: 'models/list_queue.qnt::moveMismatchReloads'
             - invariant: 'models/list_queue.qnt::quietTabsMatchTheServer'
             - broken: 'models/list_queue.qnt::ignore_move_mismatch'
+            - web: 'apps/web/src/lib/lists/client-model.replay.ts::replays every exported trace, step by step'
             - invariant: 'models/list_writes.qnt::openPositionsAreUnique'
             - invariant: 'models/list_writes.qnt::movesKeepEveryTodoOnce'
             - broken: 'models/list_writes.qnt::no_lock'
@@ -478,10 +484,11 @@ capabilities:
             - broken: 'models/list_loads.qnt::shared_load_save_counter'
             - web: 'apps/web/src/components/dashboard/ListsPanel.test.ts::keeps the picker usable when only the todos fail to load'
         'Another account signs in':
-          pending: '8.4'
           checks:
+            - web: 'apps/web/src/lib/auth/session.svelte.test.ts::checks the account before a save when another tab changed it'
             - invariant: 'models/list_queue.qnt::nothingAfterReset'
             - broken: 'models/list_queue.qnt::retry_after_reset'
+            - web: 'apps/web/src/lib/lists/client-model.replay.ts::replays every exported trace, step by step'
             - web: "apps/web/src/components/dashboard/ListsPanel.test.ts::replaces one Member's lists and drafts with the next one's"
             - web: 'apps/web/src/lib/lists/engine.test.ts::clears everything on reset'
             - web: 'apps/web/src/lib/lists/regressions.test.ts::never repeats the old save, and sends the next one at once'
@@ -490,13 +497,16 @@ capabilities:
         'Change appears at once':
           checks:
             - invariant: 'models/list_queue.qnt::queuedChangesAreShown'
+            - web: 'apps/web/src/lib/lists/client-model.replay.ts::replays every exported trace, step by step'
             - web: 'apps/web/src/components/dashboard/ListsPanel.test.ts::adds a todo and marks it done optimistically'
         'Rapid edits in one tab':
           checks:
+            - web: 'apps/web/src/lib/lists/hypothesis.test.ts::drains both queues and converges for every seed'
             - invariant: 'models/list_queue.qnt::noSelfConflict'
             - invariant: 'models/list_queue.qnt::quietTabsMatchTheServer'
             - broken: 'models/list_queue.qnt::no_rebase'
             - broken: 'models/list_queue.qnt::send_stale_version'
+            - web: 'apps/web/src/lib/lists/client-model.replay.ts::replays every exported trace, step by step'
             - web: 'apps/web/src/lib/lists/engine.test.ts::rebases later queued edits only from n to n + 1'
             - web: 'apps/web/src/lib/lists/regressions.test.ts::matches the server for random edits with no faults and no conflicts'
         'Edit a todo that is still being added':
@@ -504,6 +514,7 @@ capabilities:
             - invariant: 'models/list_queue.qnt::noSelfConflict'
             - invariant: 'models/list_queue.qnt::quietTabsMatchTheServer'
             - invariant: 'models/list_queue.qnt::oneRowPerAddition'
+            - web: 'apps/web/src/lib/lists/client-model.replay.ts::replays every exported trace, step by step'
             - web: 'apps/web/src/lib/lists/engine.test.ts::marks a todo that is still being added'
             - web: 'apps/web/src/lib/lists/engine.test.ts::renames and deletes a todo that is still being added'
             - web: 'apps/web/src/lib/lists/regressions.test.ts::ticks and unticks a new todo without a conflict'
@@ -512,6 +523,7 @@ capabilities:
             - invariant: 'models/list_queue.qnt::noTextIsLost'
             - invariant: 'models/list_queue.qnt::oneMessagePerFailure'
             - broken: 'models/list_queue.qnt::drop_text'
+            - web: 'apps/web/src/lib/lists/client-model.replay.ts::replays every exported trace, step by step'
             - web: 'apps/web/tests/lists.spec.ts::a failed rename keeps the old title and offers the new one again'
             - web: 'apps/web/src/components/dashboard/ListsPanel.test.ts::shows a failed save, announces it and reverts the change'
         'Addition fails':
@@ -519,18 +531,21 @@ capabilities:
             - invariant: 'models/list_queue.qnt::noTextIsLost'
             - invariant: 'models/list_queue.qnt::oneMessagePerFailure'
             - invariant: 'models/list_queue.qnt::dependentsAreDropped'
+            - web: 'apps/web/src/lib/lists/client-model.replay.ts::replays every exported trace, step by step'
             - web: 'apps/web/tests/lists.spec.ts::create a list, add and tick a todo, and keep the title of a failed save'
             - web: 'apps/web/src/components/dashboard/ListsPanel.test.ts::keeps every failed title and the one being typed'
         'One of several saves fails':
           checks:
             - invariant: 'models/list_queue.qnt::onlyDependentsAreDropped'
             - invariant: 'models/list_queue.qnt::dependentsAreDropped'
+            - web: 'apps/web/src/lib/lists/client-model.replay.ts::replays every exported trace, step by step'
             - web: 'apps/web/src/lib/lists/engine.test.ts::undoes only the failed save among several'
         'An earlier change to the same todo fails':
           checks:
             - invariant: 'models/list_queue.qnt::dependentsAreDropped'
             - invariant: 'models/list_queue.qnt::oneMessagePerFailure'
             - broken: 'models/list_queue.qnt::keep_dependents'
+            - web: 'apps/web/src/lib/lists/client-model.replay.ts::replays every exported trace, step by step'
             - web: 'apps/web/src/lib/lists/engine.test.ts::drops dependent edits with one message'
         'Move fails':
           checks:
@@ -538,14 +553,17 @@ capabilities:
             - invariant: 'models/list_queue.qnt::oneMessagePerFailure'
             - invariant: 'models/list_queue.qnt::moveMismatchReloads'
             - broken: 'models/list_queue.qnt::ignore_move_mismatch'
+            - web: 'apps/web/src/lib/lists/client-model.replay.ts::replays every exported trace, step by step'
             - web: 'apps/web/tests/lists.spec.ts::a failed move goes back and says so'
             - web: 'apps/web/src/components/dashboard/ListsPanel.test.ts::puts a todo back and says so when its move fails'
         'Unknown outcome':
           checks:
+            - web: 'apps/web/src/lib/lists/hypothesis.test.ts::drains both queues and converges for every seed'
             - invariant: 'models/list_queue.qnt::quietTabsMatchTheServer'
             - invariant: 'models/list_queue.qnt::repeatsAreTheSame'
             - invariant: 'models/list_queue.qnt::oneRowPerAddition'
             - broken: 'models/list_queue.qnt::retry_new_key'
+            - web: 'apps/web/src/lib/lists/client-model.replay.ts::replays every exported trace, step by step'
             - invariant: 'models/list_loads.qnt::reloadsAreOwed'
             - invariant: 'models/list_loads.qnt::quietTabMatchesTheServer'
             - web: 'apps/web/src/lib/lists/engine.test.ts::refetches after an unknown addition outcome'
@@ -554,6 +572,7 @@ capabilities:
           checks:
             - invariant: 'models/list_queue.qnt::nothingAfterReset'
             - invariant: 'models/list_queue.qnt::oneMessagePerFailure'
+            - web: 'apps/web/src/lib/lists/client-model.replay.ts::replays every exported trace, step by step'
             - web: 'apps/web/tests/lists.spec.ts::a session that ends while saving goes to sign-in without asking'
             - web: 'apps/web/src/components/dashboard/ListsPanel.test.ts::does not show a change as saved when the session ends, and asks nothing on leaving'
         'Moving to another dashboard page while saving':

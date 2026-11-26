@@ -546,6 +546,24 @@ The existing route-guard walk covers the Visitor case for future routes.
     save to another list and a particular interleaving after it, and random
     simulation didn't reach it in 1.5 million traces. Its regression test in
     `engine.test.ts` stays its check.
+  - **Replay (8.4):** `client-model.replay.ts` runs `list_queue`'s traces
+    (300 random, three witnesses for each rare outcome, one for a success at
+    n + 1 that changed nothing) through two `ListsEngine`s on one
+    `MemoryListsServer`. Every save and load is held until the trace applies or
+    reads it, then answered, failed or timed out. Every step compares the calls
+    made (arguments, outcome) and each tab's todos, row, queue, open rename and
+    messages. On its first run it found a model bug: a list deleted with a save
+    to another list queued behind kept that save. Timeouts are the rejection
+    the engine's timer makes; a fake-clock test checks the timer.
+    Shown to catch the engine with the reload after a move mismatch removed,
+    and with the "changed" check before a rebase removed; the second needs the
+    n + 1 witness.
+  - **Not replayed: `list_loads.qnt`.** Its counters, reloads and recovery
+    reach the engine only through the stale loads and recoveries of
+    `list_queue`'s traces (one list, no overview).
+  - **Draining (8.5):** the two-tab random test ("drains both queues and
+    converges for every seed") fails when a queue doesn't empty. 10,000 seeds
+    in 30 s (2026-11-27); `just test-web` runs 200.
 - **Coverage gate:** `docs/formal-coverage.yaml` is keyed by capability,
   requirement and scenario, plus P-35. `just formal-coverage` reads the spec
   deltas while the change is active and `openspec/specs/` once it is archived.

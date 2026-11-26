@@ -132,7 +132,7 @@ module list_queue {
   type Own = { tab: int, itm: int, version: int }
   // The answer or timeout this step handled, for the invariants about it.
   type Last = { tab: int, kind: str, opKind: str, itm: int, code: str, notices: int,
-                text: Set[int], droppedOthers: bool }
+                text: Set[int], droppedOthers: bool, declined: bool }
   // What this step was, for the replay.
   type Act = { kind: str, tab: int, index: int, title: int, account: int }
 
@@ -146,6 +146,8 @@ module list_queue {
     submitted: Set[int], saved: Set[int], offered: Set[int], discarded: Set[int],
     overwrote: bool, selfConflict: bool,
     last: Last, act: Act,
+    // Ghost, for the replay: each tab's screen (viewTodos, viewRow).
+    views: int -> { todos: List[Entry], row: Row },
   }
 
   var s: State
@@ -161,7 +163,7 @@ module list_queue {
   pure val NO_DETAIL: Detail = { present: false, status: "idle", loaded: false,
                                  refreshFailed: false, todos: List() }
   pure val NO_LAST: Last = { tab: 0, kind: "none", opKind: "", itm: 0, code: "", notices: 0,
-                             text: Set(), droppedOthers: false }
+                             text: Set(), droppedOthers: false, declined: false }
   pure val NO_KEYS: int -> int = ALL_KEYS.mapBy(_ => 0)
 
   pure def insertAt(l: List[Entry], i: int, e: Entry): List[Entry] =
@@ -212,6 +214,8 @@ module list_queue {
   pure def hasVersion(kind: str): bool = kind != "add" and kind != "move" and kind != "elsewhere"
   // A save to this list, not to another one.
   pure def ours(op: Op): bool = op.kind != "elsewhere"
+  // dropListOperations: the list's saves leave the queue, other lists' stay.
+  pure def elsewhereOnly(q: List[Op]): List[Op] = q.select(o => not(ours(o)))
   pure def hasText(op: Op): bool = op.text != 0
   pure def texts(ops: List[Op]): Set[int] =
     ops.foldl(Set(), (acc, o) => if (hasText(o)) acc.union(Set(o.text)) else acc)
@@ -505,7 +509,7 @@ module list_queue {
                     offered: Set[int]): State =
     st.with("offered", st.offered.union(offered))
       .with("last", { tab: c, kind: kind, opKind: op.kind, itm: itm, code: code,
-                      notices: notices, text: offered, droppedOthers: false })
+                      notices: notices, text: offered, droppedOthers: false, declined: false })
 
   pure def success(st: State, c: int, op: Op, r: Req): State = {
     val me = st.tabs.get(c)
@@ -522,8 +526,8 @@ module list_queue {
     }
     else if (op.kind == "deleteList") {
       // listDeleted: nothing may follow it.
-      val dropped = texts(me.q)
-      withLast(st1.with("tabs", st.tabs.set(c, me.with("q", List()).with("row", NO_ROW)
+      val dropped = texts(me.q.select(o => ours(o)))
+      withLast(st1.with("tabs", st.tabs.set(c, me.with("q", elsewhereOnly(me.q)).with("row", NO_ROW)
           .with("detail", NO_DETAIL).with("recovery", false).with("reload", false)
           .with("mismatch", false))),
         c, "ok", op, itm, "", if (dropped.size() > 0) 1 else 0, dropped)
@@ -548,9 +552,15 @@ module list_queue {
         me.detail.with("todos", putTodo(me.detail.todos, entryOf(a.todo, keyOf(me, a.todo.id))))
         else me.detail
       val after = me.with("detail", detail)
-      withLast(st1.with("tabs", st.tabs.set(c,
+      // Ghost, for the replay's witnesses: a success at n + 1 that changed
+      // nothing, with a later edit of the item at n that it doesn't move on.
+      val declined = not(changed) and a.todo.version == op.version + 1 and
+        me.q.foldl(false, (f, o) => f or (hasVersion(o.kind) and opItem(me, o) == itm and
+          o.version == op.version))
+      val st2 = withLast(st1.with("tabs", st.tabs.set(c,
           if (changed) rebase(after, op, a.todo.version) else after)),
         c, "ok", op, itm, "", 0, Set())
+      st2.with("last", st2.last.with("declined", declined))
     }
     else if (op.kind == "delete") {
       val id = idOf(me, op.todo, op.key)
@@ -619,15 +629,15 @@ module list_queue {
       if (op.kind == "deleteList") {
         // Deleting what is already deleted simply removes it (listDeleted,
         // with the list's own later edits and every other one on it).
-        val more = if (DROP_TEXT) Set() else texts(deps).union(texts(me1.q))
-        withLast(st.with("tabs", st.tabs.set(c, me1.with("q", List()).with("row", NO_ROW)
+        val more = if (DROP_TEXT) Set() else texts(deps).union(texts(me1.q.select(o => ours(o))))
+        withLast(st.with("tabs", st.tabs.set(c, me1.with("q", elsewhereOnly(me1.q)).with("row", NO_ROW)
             .with("detail", NO_DETAIL).with("recovery", false).with("reload", false)
           .with("mismatch", false))),
           c, kind, op, itm, a.code, if (more.size() > 0) 1 else 0, more)
       }
       else if (op.kind == "add" or op.kind == "renameList" or a.code == "list") {
-        val more = texts(me1.q)
-        withLast(st.with("tabs", st.tabs.set(c, listGone(me1.with("q", List())))),
+        val more = texts(me1.q.select(o => ours(o)))
+        withLast(st.with("tabs", st.tabs.set(c, listGone(me1.with("q", elsewhereOnly(me1.q))))),
           c, kind, op, itm, "list", 1, restore.union(more))
       }
       else {
@@ -680,7 +690,11 @@ module list_queue {
   pure def bounded(st: State): bool =
     st.requests.length() <= MAX_REQUESTS and st.loads.length() <= MAX_LOADS
 
-  action go(st: State): bool = all { bounded(st), s' = st }
+  pure def withViews(st: State): State =
+    st.with("views", st.tabs.keys().mapBy(c =>
+      { todos: viewTodos(st.tabs.get(c)), row: viewRow(st.tabs.get(c)) }))
+
+  action go(st: State): bool = all { bounded(st), s' = withViews(st) }
 
   pure def member(st: State, c: int): bool = {
     val me = st.tabs.get(c)
@@ -911,7 +925,7 @@ module list_queue {
         if (kind == "ended") reset(s, c, 0, true)
           .with("requests", s.requests.replaceAt(r, req.with("status", "answered")))
           .with("last", { tab: c, kind: "ended", opKind: me.q.head().kind, itm: 0, code: "",
-                          notices: 0, text: Set(), droppedOthers: false })
+                          notices: 0, text: Set(), droppedOthers: false, declined: false })
           .with("act", act("answer", c, r, 0, 0))
         else settle(s.with("requests", s.requests.replaceAt(r, req.with("status", "answered"))),
           c, kind, req).with("act", act("answer", c, r, 0, 0))),
@@ -1113,7 +1127,8 @@ module list_queue {
       own: tab2s, known: tab2s,
       submitted: Set(), saved: Set(), offered: Set(), discarded: Set(),
       overwrote: false, selfConflict: false,
-      last: NO_LAST, act: act("init", 0, 0, 0, 0) }
+      last: NO_LAST, act: act("init", 0, 0, 0, 0),
+      views: Map() }.withViews()
   }
 
   // Parameters are drawn from what is valid in the current state: random
@@ -1233,7 +1248,7 @@ module list_queue {
     val me = s.tabs.get(x.tab)
     x.kind == "gone" implies (
       if (x.code == "list" or x.opKind == "deleteList")
-        not(me.row.present) and not(me.detail.loaded) and me.q.length() == 0
+        not(me.row.present) and not(me.detail.loaded) and me.q.select(o => ours(o)).length() == 0
       else viewTodos(me).concat(me.detail.todos).foldl(true, (f, e) => f and e.id != x.itm))
   }
 
@@ -1321,6 +1336,7 @@ module list_queue {
   val noMoveMismatch = TABS.forall(c => not(s.tabs.get(c).mismatch))
   val noStaleLoad = not(s.act.kind == "loadAnswer" and s.tabs.get(s.act.tab).reload)
   val noSwitch = TABS.forall(c => s.tabs.get(c).account != 2)
+  val noDeclinedRebase = not(s.last.declined)
   // Convergence is checked somewhere: a quiet, up-to-date tab of account 1.
   val noConvergedTab = TABS.forall(c => not(quiet(c) and s.tabs.get(c).account == 1 and
     s.confirmed == 1 and not(s.tabs.get(c).others) and s.tabs.get(c).q.length() == 0 and
