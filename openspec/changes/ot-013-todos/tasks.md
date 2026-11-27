@@ -176,6 +176,9 @@ revised navigation, crash and panel-loading scenarios.
 
 ## 10. Feature done
 
-- [ ] 10.1 Every scenario in the spec deltas is delivered by a slice above and has a test; list any exception with its reason. `just formal-coverage --final` is green and becomes the default in `just ci` and CI. Verify by walking the specs against the tests and the manifest.
-- [ ] 10.2 README, `backend/ARCHITECTURE.md` and the threat model match what was built, and the first-deploy checks are recorded. There is no flag to remove (D11). Verify with `just ci`.
+- [x] 10.1 Every scenario in the spec deltas is delivered by a slice above and has a test; list any exception with its reason. `just formal-coverage --final` is green and becomes the default in `just ci` and CI. Verify by walking the specs against the tests and the manifest.
+  - Done: all 142 scenarios have checks that exist and run, and each is delivered by a slice (slice 1's "all" for security, observability and analytics; the MODIFIED dashboard scenarios revised in slice 9; performance in 2.3). Refusing every pending entry is now the script's default, so `just ci` and CI need no flag; `--allow-pending` opts back in for a feature being built.
+  - Exceptions (performance, "Named load scenarios run with one command"): "Run a scenario by name" and "List scenarios start from the same lists". Both need the capped stack (`just load-up`), which neither `just ci` nor CI runs; each run's result lands in `loadtest/results`.
+- [x] 10.2 README, `backend/ARCHITECTURE.md` and the threat model match what was built, and the first-deploy checks are recorded. There is no flag to remove (D11). Verify with `just ci`.
+  - Done: README lists the feature; ARCHITECTURE gains order and addresses; P-35 is now modelled (`writesStayWithTheirMember`, `findListStaysWithItsMember`, the replay) as slice 7 built it. Every slice's first-deploy note is gathered in `deploy/compose/README.md` ("Lists (OT-013)"). `just ci-checks` green; `verify`, `models` and `protocols` weren't rerun, since nothing they read changed.
 - [ ] 10.3 Archive the change with `/opsx:archive`, and verify with `openspec validate --specs --strict` and `just formal-coverage`, which now reads `openspec/specs/`.

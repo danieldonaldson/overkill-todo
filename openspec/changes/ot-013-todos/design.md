@@ -580,8 +580,9 @@ The existing route-guard walk covers the Visitor case for future routes.
     functions carry `#[kani::proof]`, and Quint invariants and broken variants are
     invoked by `scripts/models.sh`.
   - An entry may be `pending: <task>` while that task is unticked. A pending entry
-    for a ticked task, or any once the feature is done (`--final`, then the default
-    from task 10.1), fails.
+    for a ticked task, or any once the feature is done (`--final`, the default
+    from task 10.1; `--allow-pending` opts back in for a feature being built),
+    fails.
 - **Not formalized:** rendering, layout, CSS, SQL text, HTTP wiring, telemetry
   content filtering and third-party behaviour. Their requirements state their
   tests and why a proof or model does not apply.
@@ -705,10 +706,11 @@ Members' lists reappear when the release returns. Accounts purged meanwhile are
 cleaned up by D10's sweep. Until then the rolled-back release also leaves lists
 out of exports, so a long rollback needs a manual answer to export requests.
 
-**First deploy (slice 1):** boot applies the migration, then `just smoke <url>`,
-then create a list by address (`/dashboard/lists`), add and tick a todo, and
-check the export. Confirm Cloudflare Web Analytics is off: it would inject a
-second page-view beacon that D9's rewrite does not cover.
+**First deploy:** the checks every slice noted are gathered in
+`deploy/compose/README.md` (First deploy, "Lists (OT-013)"): backend before web,
+the migration at boot, `log_error_verbosity`, Cloudflare Web Analytics off (D9),
+`just smoke <url>`, then every list action by hand from `/dashboard` (D14),
+including a phone, the export and a forced failed save.
 
 ## Open Questions
 

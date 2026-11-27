@@ -384,6 +384,14 @@ Decisions and their reasons: `openspec/changes/ot-013-todos/design.md`.
   a todo added after the confirmation asks again with the current name and
   count. Deleting a todo or list that is already gone is success to the client.
 - **Creation keys** make a repeated add or create return the first row.
+- **Order.** Open todos have positions 2^20 apart. A move names up to 20
+  neighbours on each side and takes the midpoint of the nearest ones still open
+  in that list; when no gap is left, the list's open todos are renumbered in one
+  statement under the list lock. Done todos are ordered by completion, newest
+  first.
+- **Addresses.** `/dashboard` is the lists overview, and every
+  `/dashboard/lists/<id>` is served one static shell (the web image's Caddyfile
+  rewrite), which reads the ID from the address.
 - **Erasure.** Purging an account deletes its lists in the same transaction, and
   each purge run sweeps lists an older release left behind.
 - **The client** (`apps/web/src/lib/lists/`) is confirmed state plus a queue of
@@ -488,11 +496,12 @@ without `#[kani::proof]` or stated bounds, a test ignored directly or through
 `cfg_attr` (except the replays `just models` runs), a skipped or conditionally
 skipped web test, a flow under `apps/web/tests/integration` (which `just ci`
 doesn't run), or a Quint invariant `scripts/models.sh` doesn't check.
-`pending: <task>` is allowed while that task is unticked, also beside checks
-when a test covers a scenario now and a model is still owed;
-`just formal-coverage --final` allows none. A scenario no automated check can
+No `pending: <task>` entry is allowed by default (OT-013 is done); a feature
+still being built runs `just formal-coverage --allow-pending`, which allows one
+while its task is unticked, also beside checks when a test covers a scenario now
+and a model is still owed. A scenario no automated check can
 reach (a load test needing the capped stack) is an `exception:` with its
-reason, which `--final` accepts. It reads the change's
+reason, which always passes. It reads the change's
 spec deltas while the change is active and `openspec/specs/` once archived.
 Fixture tests: `scripts/formal-coverage.test.sh`, run first by the recipe.
 

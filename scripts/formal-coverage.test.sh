@@ -10,7 +10,7 @@ trap 'rm -rf "$work"' EXIT
 failures=0
 
 # A repository the gate accepts: one active change with one capability, every
-# kind of check, and one scenario pending on an unticked task.
+# kind of check.
 fixture() {
   local root=$work/$1
   rm -rf "$root"
@@ -274,24 +274,25 @@ test_an_invariant_models_sh_does_not_run_fails() {
 test_pending_entries() {
   fixture pending-open
   yset "${L}[\"Order is kept\"].scenarios.Move = {\"pending\": \"1.2\"}"
-  expect "pending on an unticked task passes" pass "1 pending"
-  expect "--final refuses any pending entry" fail "still pending (1.2), and --final allows none" --final
+  expect "pending on an unticked task passes --allow-pending" pass "1 pending" --allow-pending
+  expect "any pending entry fails by default" fail "still pending (1.2); only --allow-pending allows that"
+  expect "--final still refuses any pending entry" fail "still pending (1.2)" --final
   fixture pending-ticked
   yset "${L}[\"Order is kept\"].scenarios.Move = {\"pending\": \"1.1\"}"
-  expect "pending on a ticked task fails" fail "pending 1.1, but 1.1 is ticked"
+  expect "pending on a ticked task fails" fail "pending 1.1, but 1.1 is ticked" --allow-pending
   fixture pending-unquoted
   yset "${L}[\"Order is kept\"].scenarios.Move = {\"pending\": 1.2}"
   expect "an unquoted task number fails" fail "pending must be a quoted task number"
   fixture pending-missing
   yset "${L}[\"Order is kept\"].scenarios.Move = {\"pending\": \"9.9\"}"
-  expect "pending on a task that doesn't exist fails" fail "has no task 9.9"
+  expect "pending on a task that doesn't exist fails" fail "has no task 9.9" --allow-pending
 }
 
 test_exceptions() {
   fixture exception
   yset "${L}[\"Titles render\"].scenarios.Markup = {\"exception\": \"Measured by hand: needs the prod-like stack.\"}"
   expect "an exception passes" pass "0 pending, 1 exceptions"
-  expect "an exception passes --final" pass "1 exceptions" --final
+  expect "an exception passes --allow-pending" pass "1 exceptions" --allow-pending
   fixture exception-empty
   yset "${L}[\"Titles render\"].scenarios.Markup = {\"exception\": \"  \"}"
   expect "an empty exception fails" fail "exception must say why no automated check exists"
@@ -318,9 +319,9 @@ test_the_manifest_shape_is_strict() {
   expect "an unknown check kind fails" fail "unknown check kind 'proof'"
   fixture both
   yset "${L}[\"Order is kept\"].scenarios.Move.pending = \"1.2\""
-  expect "checks and pending together pass" pass "1 pending"
+  expect "checks and pending together pass" pass "1 pending" --allow-pending
   sed -i 's/fn moves_keep_order/fn moves_keep_their_order/' src/order.rs
-  expect "checks beside pending are still run" fail "no fn moves_keep_order"
+  expect "checks beside pending are still run" fail "no fn moves_keep_order" --allow-pending
   fixture neither
   yset "${L}[\"Order is kept\"].scenarios.Move = {}"
   expect "a scenario with neither checks nor pending fails" fail "give checks, pending, or both (or an exception)"
@@ -365,7 +366,7 @@ test_the_archived_layout() {
   mv openspec/changes/demo openspec/changes/archive/2026-12-01-demo
   sed -i 's/- \[ \]/- [x]/' openspec/changes/archive/2026-12-01-demo/tasks.md
   yset "${L}[\"Order is kept\"].scenarios.Move = {\"pending\": \"1.2\"}"
-  expect "a pending entry after archiving fails" fail "pending 1.2, but 1.2 is ticked"
+  expect "a pending entry after archiving fails" fail "pending 1.2, but 1.2 is ticked" --allow-pending
 }
 
 for test in $(declare -F | awk '{print $3}' | grep '^test_'); do

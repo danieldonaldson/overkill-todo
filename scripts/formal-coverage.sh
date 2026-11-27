@@ -10,11 +10,12 @@
 #   - a named check doesn't exist or wouldn't run (below);
 #   - a requirement has no formal check (kani, invariant, broken, replay), no
 #     pending scenario and no `reason:` saying why no proof or model applies;
-#   - a scenario is `pending: <task>` and that task is ticked in tasks.md, or
-#     any scenario is pending with `--final`. A scenario may give both checks
-#     (what covers it now) and pending (the task that still owes a check);
+#   - any scenario is `pending: <task>`, unless `--allow-pending` is given (a
+#     feature still being built); then only a pending entry whose task is
+#     ticked in tasks.md fails. A scenario may give both checks (what covers
+#     it now) and pending (the task that still owes a check);
 #   - a scenario's `exception: <reason>` (no automated check exists, and why)
-#     is empty or sits beside checks or pending. Exceptions pass `--final`;
+#     is empty or sits beside checks or pending. Exceptions always pass;
 #   - the manifest has a key it doesn't know, so a typo can't skip a check.
 #
 # Which specs: while the change is active, its spec deltas
@@ -47,16 +48,20 @@
 # Like threat-model-check.sh, resolution is by name: it catches renames,
 # deletions and switched-off tests, not whether a test is meaningful.
 #
-#   formal-coverage.sh [--final] [manifest]   default: docs/formal-coverage.yaml
+#   formal-coverage.sh [--allow-pending] [manifest]   default: docs/formal-coverage.yaml
+#
+# Refusing every pending entry (formerly `--final`) is the default since OT-013
+# was done (task 10.1); `--final` is still accepted and changes nothing.
 #
 # FORMAL_COVERAGE_ROOT overrides the repository root (for the fixture tests).
 set -euo pipefail
 
-final=0
+final=1
 manifest=
 for arg in "$@"; do
   case $arg in
     --final) final=1 ;;
+    --allow-pending) final=0 ;;
     -*) echo "formal-coverage: unknown option $arg" >&2; exit 2 ;;
     *) manifest=$(realpath -- "$arg" 2>/dev/null || printf '%s' "$arg") ;;
   esac
@@ -417,7 +422,7 @@ for rk in "${reqs[@]}"; do
       pending_total=$((pending_total + 1))
       pending_here=1
       if ((final)); then
-        fail "$label: still pending ($task), and --final allows none"
+        fail "$label: still pending ($task); only --allow-pending allows that"
       else
         case $(task_state "$task") in
           ticked) fail "$label: pending $task, but $task is ticked" ;;

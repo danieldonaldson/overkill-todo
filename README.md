@@ -10,6 +10,10 @@ at its first real feature instead of at login.
 - **Auth:** email + password (Argon2id), email verification, password reset,
   Google OAuth, Turnstile, HMAC-SHA-512 JWT + rotating refresh tokens, CSRF, roles,
   admin user list, account export and scheduled deletion
+- **Lists:** a Member's todo lists on the dashboard, with optimistic edits that
+  never overwrite another tab, drag and keyboard reordering, phones and
+  1,000-todo lists, export and erasure; their concurrency rules are modelled in
+  Quint and replayed against the code (`backend/ARCHITECTURE.md`, Lists and todos)
 - **Tests:** unit (mockall, proptest), integration (`#[sqlx::test]`), Vitest
   browser-mode components, Playwright e2e (mocked API), real-stack e2e, smoke
 - **Ops:** Docker images, Compose for local and single-host production,

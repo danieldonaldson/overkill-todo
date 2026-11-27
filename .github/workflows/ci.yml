@@ -471,7 +471,7 @@ jobs:
       - run: node --test loadtest/tooling.test.mjs
 
   # Cheap and always run: every list scenario names a proof, model, replay or test
-  # that exists and runs, and no pending entry outlives its task (OT-013 D13).
+  # that exists and runs, and none is pending (OT-013 D13, final since task 10.1).
   # yq is preinstalled on the runner.
   formal-coverage:
     name: Formal coverage

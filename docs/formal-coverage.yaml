@@ -2,6 +2,7 @@
 # (scripts/formal-coverage.sh, which documents every rule and check kind).
 #
 # Every scenario of every requirement in scope names the checks that cover it,
+# or, only under --allow-pending while a feature is being built,
 # `pending: <task>` while the task that will check it is unticked, or both: the
 # checks that cover it now and the task that still owes one (a model, usually).
 # Flows in apps/web/tests/integration aren't named: `just ci` doesn't run them. A

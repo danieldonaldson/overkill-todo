@@ -147,6 +147,24 @@ Browser errors and performance (OT-006) on the first deploy:
    console) and check that it reaches the Frontend dashboard within a minute
    and that `just decode-stack <sha>` turns its stack into `src/…` lines.
 
+Lists (OT-013) on the first deploy. Roll the backend before web, since the web
+release needs the new routes; the backend applies the migration at boot.
+
+1. Confirm `log_error_verbosity=terse` reached Postgres
+   (`dc exec db psql -U overkill_todo -c 'SHOW log_error_verbosity'`), so a refused
+   write doesn't log a todo's title.
+2. Confirm Cloudflare Web Analytics is off for the site: the script policy
+   allows the beacon Cloudflare can inject, and it would record real list
+   addresses, which only Umami's before-send rewrite removes (OT-013 D9).
+3. `just smoke https://<domain>`, then sign in and, from Lists in the
+   navigation (`/dashboard`): create a list, add, tick, rename and delete a
+   todo, reorder the list and reload it (the order holds), rename and delete a
+   list, and open a list on a phone.
+4. Request an account export and check it holds the lists and todos in order.
+5. Force one failed list save (for example, stop `db` briefly while ticking a
+   todo): the 5xx alert covers it, and its trace ID finds it in the logs
+   without the todo's title.
+
 Security (OT-010), before launch:
 
 1. Add sign-in rate limiting at the edge (Traefik), per address and per
