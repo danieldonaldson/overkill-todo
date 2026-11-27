@@ -37,7 +37,7 @@ async function register(page: Page) {
     await page.getByLabel(/confirm/i).fill('e2e-Password123')
     await page.getByRole('button', { name: /create account/i }).click()
   })
-  await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Lists', exact: true })).toBeVisible()
 }
 
 test('two tabs tick the same todo; the stale answer loses and the current version wins', async ({
@@ -45,7 +45,7 @@ test('two tabs tick the same todo; the stale answer loses and the current versio
 }) => {
   await register(page)
 
-  await page.goto('/dashboard/lists')
+  await page.goto('/dashboard')
   await page.getByLabel('New list name').fill('Shared list')
   await page.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(page).toHaveURL(/\/dashboard\/lists\/[0-9a-f-]{36}$/)
@@ -89,7 +89,7 @@ test('two tabs tick the same todo; the stale answer loses and the current versio
 
 test('an add whose answer is lost is saved once', async ({ page }) => {
   await register(page)
-  await page.goto('/dashboard/lists')
+  await page.goto('/dashboard')
   await page.getByLabel('New list name').fill('Lost answer')
   await page.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Lost answer' })).toBeVisible()
@@ -112,7 +112,7 @@ test('an add whose answer is lost is saved once', async ({ page }) => {
 
 test('a save held while another Member signs in is refused', async ({ page }) => {
   await register(page)
-  await page.goto('/dashboard/lists')
+  await page.goto('/dashboard')
   await expect(page.getByText('No lists yet.', { exact: false })).toBeVisible()
 
   // Hold the first attempt before the server sees it.
@@ -144,7 +144,7 @@ test('a save held while another Member signs in is refused', async ({ page }) =>
   await refused
   await expect(page.getByText(/signed in as another account now/)).toBeVisible()
   await expect(page.getByText('Only mine')).toHaveCount(0)
-  await second.goto('/dashboard/lists')
+  await second.goto('/dashboard')
   await expect(second.getByText('No lists yet.', { exact: false })).toBeVisible()
 
   // The second tab showed A until B signed up in it: B's own change is accepted.
@@ -156,7 +156,7 @@ test('a save held while another Member signs in is refused', async ({ page }) =>
 // --- Rename and delete conflicts (OT-013 slice 3) ---------------------------
 
 async function newList(page: Page, name: string): Promise<string> {
-  await page.goto('/dashboard/lists')
+  await page.goto('/dashboard')
   await page.getByLabel('New list name').fill(name)
   await page.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(page.getByRole('heading', { name })).toBeVisible()
@@ -192,7 +192,7 @@ async function renameList(page: Page, to: string) {
 async function deleteList(page: Page) {
   await page.getByRole('button', { name: 'Delete list' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Delete list' }).click()
-  await expect(page).toHaveURL(/\/dashboard\/lists$/)
+  await expect(page).toHaveURL(/\/dashboard$/)
 }
 
 test('two tabs rename the same todo; the first name wins and the text stays', async ({ page }) => {

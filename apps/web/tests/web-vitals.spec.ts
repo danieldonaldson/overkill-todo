@@ -23,7 +23,7 @@ test.describe('Web Vitals', () => {
   test('Home then Settings: load vitals for Home, INP and CLS for each visit', async ({ page }) => {
     const { vitals, reports, cspViolations } = await setup(page, { signedIn: true })
     await page.goto('/dashboard')
-    await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Lists', exact: true })).toBeVisible()
     await ready(page)
 
     await page.getByRole('link', { name: 'Settings' }).click()

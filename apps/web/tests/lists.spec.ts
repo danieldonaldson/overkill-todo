@@ -265,7 +265,7 @@ test('create a list, add and tick a todo, and keep the title of a failed save', 
   const state = freshState()
   mockLists(page, state)
 
-  await page.goto('/dashboard/lists')
+  await page.goto('/dashboard')
   await page.getByLabel('New list name').fill('Weekend')
   await page.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/dashboard/lists/${LIST_A}$`))
@@ -337,13 +337,16 @@ const tick = (page: Page) =>
 test('Lists opens from the navigation without rebuilding the header', async ({ page }) => {
   await seedSession(page)
   mockLists(page, oneTodo())
-  await page.goto('/dashboard')
+  await page.goto('/dashboard/settings')
+  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible()
   const header = page.locator('header')
   await header.evaluate((element) => element.setAttribute('data-same', 'yes'))
-  await page.getByRole('link', { name: 'Lists' }).click()
-  await expect(page).toHaveURL(/\/dashboard\/lists\/?$/)
+  // Lists is the dashboard home page (D14).
+  const listsLink = page.getByRole('link', { name: 'Lists', exact: true })
+  await listsLink.click()
+  await expect(page).toHaveURL(/\/dashboard\/?$/)
   await expect(page.getByRole('button', { name: /^Alpha/ })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Lists' })).toHaveAttribute('aria-current', 'page')
+  await expect(listsLink).toHaveAttribute('aria-current', 'page')
   await expect(header).toHaveAttribute('data-same', 'yes')
 
   await page.getByRole('button', { name: /^Alpha/ }).click()
@@ -456,7 +459,7 @@ test('nothing scrolls sideways at 360 px', async ({ page }) => {
   mockLists(page, state)
   const overflow = () =>
     page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
-  await page.goto('/dashboard/lists')
+  await page.goto('/dashboard')
   await expect(page.getByText('Select a list to see its todos.')).toBeVisible()
   expect(await overflow()).toBeLessThanOrEqual(0)
   await page.goto(`/dashboard/lists/${LIST_A}`)
@@ -476,7 +479,7 @@ test('on a phone, the picker is a drawer that closes on choosing a list', async 
     page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
 
   // The overview is the picker itself.
-  await page.goto('/dashboard/lists')
+  await page.goto('/dashboard')
   await expect(page.getByRole('button', { name: /^Beta/ })).toBeVisible()
   await expect(page.getByRole('button', { name: 'All lists' })).toHaveCount(0)
 
@@ -545,7 +548,7 @@ test('renames and deletes a todo, renames the list, and deletes it', async ({ pa
   await expect(dialog).toContainText('Delete "Weekend"?')
   await expect(dialog).toContainText('It holds 0 todos')
   await dialog.getByRole('button', { name: 'Delete list' }).click()
-  await expect(page).toHaveURL(/\/dashboard\/lists$/)
+  await expect(page).toHaveURL(/\/dashboard$/)
   await expect(page.getByText('No lists yet.', { exact: false })).toBeVisible()
 })
 

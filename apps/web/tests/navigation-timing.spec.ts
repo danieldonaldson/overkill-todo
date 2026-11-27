@@ -60,7 +60,7 @@ test.describe('Navigation timing', () => {
     const t = await setup(page, { signedIn: true, user: ADMIN })
     await mockUsers(page)
     await page.goto('/dashboard')
-    await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Lists', exact: true })).toBeVisible()
     await expect(nav(page, 'Admin')).toBeVisible()
     await ready(page)
 
@@ -69,7 +69,7 @@ test.describe('Navigation timing', () => {
     await settled(page)
 
     await page.goBack()
-    await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Lists', exact: true })).toBeVisible()
     await settled(page)
 
     // Settings is slow to arrive; the Member clicks Admin before it does.
@@ -122,11 +122,11 @@ test.describe('Navigation timing', () => {
       .map((i) => [i.name, i.stage, i.nav_type])
     expect(panels).toEqual(
       expect.arrayContaining([
-        ['HomePanel', 'interactive', 'hard'],
-        ['HomePanel', 'ready', 'hard'],
+        ['ListsPanel', 'interactive', 'hard'],
+        ['ListsPanel', 'ready', 'hard'],
         ['SettingsPanel', 'interactive', 'soft'],
         ['SettingsPanel', 'ready', 'soft'],
-        ['HomePanel', 'ready', 'soft'],
+        ['ListsPanel', 'ready', 'soft'],
         ['AdminPanel', 'interactive', 'soft'],
         ['AdminPanel', 'ready', 'soft'],
       ])
@@ -256,8 +256,8 @@ test.describe('Panel timing', () => {
     await ready(page)
     await nav(page, 'Admin').click()
     await expect(page.getByTestId('admin-skeleton')).toBeVisible()
-    await nav(page, 'Home').click()
-    await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible()
+    await nav(page, 'Lists').click()
+    await expect(page.getByRole('heading', { name: 'Lists', exact: true })).toBeVisible()
     // The list answers after the Member left.
     users.release()
     await page.evaluate(() => new Promise((r) => setTimeout(r, 200)))

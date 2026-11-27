@@ -59,8 +59,11 @@ test('a new user can register, verify, set a password, and land on the dashboard
   })
 
   // 4. Completing signup logs the user in (real session cookie) and the
-  //    dashboard shows Home, its account check succeeding with that cookie.
-  await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible()
+  //    dashboard shows Home, the lists overview (OT-013 D14). The new
+  //    account's empty state appears only once the server answered its lists
+  //    with that cookie.
+  await expect(page.getByRole('heading', { name: 'Lists', exact: true })).toBeVisible()
+  await expect(page.getByText('No lists yet. Create one to get started.')).toBeVisible()
 
   // 5. The browser kept the `__Host-` session cookies over plain-HTTP
   //    localhost (a secure context), and they authenticate a request.

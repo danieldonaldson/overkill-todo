@@ -422,18 +422,25 @@ capabilities:
             - web: 'apps/web/tests/lists.spec.ts::a crashed list panel leaves the header and navigation working'
             - web: 'apps/web/src/components/dashboard/ListsPanel.test.ts::contains a crash to the panel and rebuilds it on Try again'
     'The dashboard header stays in place between dashboard pages':
-      reason: 'In-site navigation and rendering in the browser (D13 Not formalized); its flows move to the Lists entry in 9.4.'
+      reason: 'In-site navigation and rendering in the browser (D13 Not formalized); tested in the browser.'
       scenarios:
         'Moving between dashboard pages keeps the header':
-          pending: '9.4'
+          checks:
+            - web: 'apps/web/tests/dashboard.spec.ts::moving Home → Settings → Home keeps the header, updates aria-current, and checks the account once'
+            - web: 'apps/web/tests/dashboard.spec.ts::dashboard navigation does not reload the document'
         'The current page is highlighted after a move':
-          pending: '9.4'
+          checks:
+            - web: 'apps/web/tests/dashboard.spec.ts::moving Home → Settings → Home keeps the header, updates aria-current, and checks the account once'
+            - web: 'apps/web/src/components/dashboard/DashboardNav.test.ts::marks the active route with aria-current="page"'
         'Back and forward keep the header':
-          pending: '9.4'
+          checks:
+            - web: 'apps/web/tests/dashboard.spec.ts::moving Home → Settings → Home keeps the header, updates aria-current, and checks the account once'
         'Header stays on a small screen':
-          pending: '9.4'
+          checks:
+            - web: 'apps/web/tests/dashboard-optimistic.spec.ts::the compact nav stays in place across a move and marks the new page'
         'Several moves, one account check':
-          pending: '9.4'
+          checks:
+            - web: 'apps/web/tests/dashboard.spec.ts::moving Home → Settings → Home keeps the header, updates aria-current, and checks the account once'
     'Lists are part of the dashboard navigation':
       reason: 'Navigation, layout and touch handling in the browser (D13 Not formalized); out-of-order loads are modelled in 8.2.'
       scenarios:
@@ -464,9 +471,12 @@ capabilities:
           checks:
             - web: 'apps/web/tests/list-address.spec.ts::a visitor is sent to sign in before dashboard content'
         'Home shows the lists':
-          pending: '9.4'
+          checks:
+            - web: 'apps/web/tests/list-address.spec.ts::Home shows the lists with none open, and no placeholder'
+            - web: 'apps/web/tests/list-address.spec.ts::Home shows the empty state for a Member with no lists'
         'The old lists address':
-          pending: '9.4'
+          checks:
+            - web: 'apps/web/tests/list-address.spec.ts::the old address ${old} lands on Home with Lists marked'
     'List pages load without blocking the dashboard':
       scenarios:
         'Slow server':
@@ -627,17 +637,24 @@ capabilities:
       reason: 'Browser timing measurements (D13 Not formalized); tested on what is reported.'
       scenarios:
         'Home after a full page load':
-          pending: '9.4'
+          checks:
+            - web: 'apps/web/tests/navigation-timing.spec.ts::Home → Settings, back, then Settings interrupted by Admin'
         'Settings after an in-site navigation':
-          pending: '9.4'
+          checks:
+            - web: 'apps/web/tests/navigation-timing.spec.ts::Home → Settings, back, then Settings interrupted by Admin'
         'The dashboard header across navigation':
-          pending: '9.4'
+          checks:
+            - web: 'apps/web/tests/navigation-timing.spec.ts::Home → Settings, back, then Settings interrupted by Admin'
         'Panel that fails to load its data':
-          pending: '9.4'
+          checks:
+            - web: 'apps/web/tests/navigation-timing.spec.ts::a panel whose data call fails is ready at its error state'
         'Leaving before a panel is ready':
-          pending: '9.4'
+          checks:
+            - web: 'apps/web/tests/navigation-timing.spec.ts::leaving before a panel is ready sends no ready mark, and no error'
         'Unknown panel name':
-          pending: '9.4'
+          checks:
+            - rust: 'backend/crates/application/src/use_cases/telemetry/record_client_telemetry.rs::known_islands_keep_their_name_and_others_become_other'
+            - rust: 'backend/crates/application/src/use_cases/telemetry/record_client_telemetry.rs::island_timings_map_unknown_islands_and_pages_to_other'
     'Telemetry never exposes secrets or personal data':
       reason: 'Telemetry content filtering (D13 Not formalized); tested on what is actually emitted.'
       scenarios:
