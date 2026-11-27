@@ -595,15 +595,9 @@ Account stats can go above the lists later.
 - `pages/dashboard/index.astro` renders `ListsPanel`, which treats `/dashboard`
   as the overview: a new list replaces the address with `/dashboard/lists/<id>`
   (D3), and deleting the open list or "Back to your lists" goes to `/dashboard`.
-- `pages/dashboard/lists/index.astro` is removed. `/dashboard/lists` sends the
-  browser to `/dashboard` (the web server's fallback if it does that already,
-  otherwise an explicit redirect in the Caddyfile and the Vite plugin), so one
-  page isn't recorded under two paths. *Built (9.1):* the fallback wasn't
-  enough. Caddy's SPA fallback served the `/` meta-refresh stub, so it did
-  reach `/dashboard`, but only after loading an extra document, and `astro dev`
-  had no fallback at all. Both now answer `/dashboard/lists` and
-  `/dashboard/lists/` with a 302 to `/dashboard`. It's temporary, so browsers
-  don't cache it while there is no production.
+- `pages/dashboard/lists/index.astro` is removed, with no redirect: there is
+  no production, so no link or bookmark to `/dashboard/lists` exists.
+  `/dashboard/lists` gets what any unknown address gets.
 - Navigation: no Home entry. Lists links to `/dashboard` and is marked there and
   under `/dashboard/lists/`. In the specs, "Home" still means the page at
   `/dashboard`.
@@ -613,6 +607,9 @@ Account stats can go above the lists later.
 - **Rejected: redirect `/dashboard` to `/dashboard/lists`.** A static page can
   only redirect after loading, which shows a flash, and stats need `/dashboard`
   later anyway.
+- **Rejected: redirect `/dashboard/lists` to `/dashboard`.** Built in 9.1 as
+  a 302 in the Caddyfile and the Vite plugin, then removed: with no
+  production, nothing links to the old address.
 - **Rejected: keep Home with a summary of lists.** That's two views of the same
   lists, and a summary is the stats work.
 

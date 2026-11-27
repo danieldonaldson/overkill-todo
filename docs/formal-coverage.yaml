@@ -474,9 +474,6 @@ capabilities:
           checks:
             - web: 'apps/web/tests/list-address.spec.ts::Home shows the lists with none open, and no placeholder'
             - web: 'apps/web/tests/list-address.spec.ts::Home shows the empty state for a Member with no lists'
-        'The old lists address':
-          checks:
-            - web: 'apps/web/tests/list-address.spec.ts::the old address ${old} lands on Home with Lists marked'
     'List pages load without blocking the dashboard':
       scenarios:
         'Slow server':

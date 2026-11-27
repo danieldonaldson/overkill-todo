@@ -87,10 +87,6 @@ and on every list page; there SHALL be no separate Home entry.
 - **WHEN** a Member opens `/dashboard`
 - **THEN** their lists, or the empty state, are shown with no list open, Lists is marked as the current page, and no placeholder text is shown
 
-#### Scenario: The old lists address
-- **WHEN** a Member opens `/dashboard/lists`
-- **THEN** they land on `/dashboard` with Lists marked as the current page
-
 #### Scenario: Open Lists from the navigation
 - **WHEN** a Member selects Lists in the navigation
 - **THEN** their lists, or the empty state, are shown, Lists is marked as the current page, and the header was not rebuilt

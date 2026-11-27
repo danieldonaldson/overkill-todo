@@ -99,16 +99,4 @@ test.describe('the lists overview', () => {
     await expect(listsLink(page)).toHaveAttribute('aria-current', 'page')
     await expect(page.getByText('Start building')).toHaveCount(0)
   })
-
-  for (const old of ['/dashboard/lists', '/dashboard/lists/']) {
-    test(`the old address ${old} lands on Home with Lists marked`, async ({ page }) => {
-      await seedSession(page)
-      await mockApi(page)
-
-      await page.goto(old)
-      await expect(page).toHaveURL('/dashboard')
-      await expect(page.getByText('Select a list to see its todos.')).toBeVisible()
-      await expect(listsLink(page)).toHaveAttribute('aria-current', 'page')
-    })
-  }
 })

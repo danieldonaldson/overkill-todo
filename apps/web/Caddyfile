@@ -94,12 +94,6 @@
 			file_server
 		}
 
-		# The lists overview is the dashboard home page (OT-013 D14). Redirect
-		# the old address before the SPA fallback would serve the `/` stub, so
-		# the browser gets one hop and no extra document.
-		@old_lists path /dashboard/lists /dashboard/lists/
-		redir @old_lists /dashboard
-
 		# One shell for every list address (design D8). The rewrite precedes
 		# try_files so the file lookup sees the real page; a malformed id gets
 		# the same shell, and the panel shows "list not found".
