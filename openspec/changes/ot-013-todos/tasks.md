@@ -172,7 +172,7 @@ revised navigation, crash and panel-loading scenarios.
 - [x] 9.2 Remove `HomePanel` and its test; drop it from `client_islands.json`, `ISLAND_TEMPLATES` and the backend island allowlist, moving the backend and reporter tests that use it as a sample name to `ListsPanel`. Verify with `just test` and `just test-web`.
 - [x] 9.3 Navigation: remove Home; Lists → `/dashboard`, marked on `/dashboard` and `/dashboard/lists/*`. Update `DashboardNav` tests.
 - [x] 9.4 Flows: update the Playwright specs that pass through Home (dashboard, dashboard-optimistic, navigation-timing, web-vitals, analytics, browser-errors, token-refresh, list-address, integration signup/lists), and add the new scenario. Replace the `pending: '9.4'` entries in `docs/formal-coverage.yaml` with the tests that check them. Verify with `just e2e` and `just formal-coverage`.
-- [ ] 9.5 README if it mentions the placeholder; `just ci` green.
+- [x] 9.5 README if it mentions the placeholder; `just ci` green.
 
 ## 10. Feature done
 
