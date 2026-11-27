@@ -495,8 +495,13 @@ test.describe('page loads', () => {
     await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
     await hide(page)
 
+    // One flush groups events by page, so compare without order.
     await expect
-      .poll(() => pageLoads().map(([p]) => p))
+      .poll(() =>
+        pageLoads()
+          .map(([p]) => p)
+          .sort()
+      )
       .toEqual(['/dashboard', '/dashboard/settings'])
     expect(new Set(pageLoads().map(([, id]) => id)).size).toBe(1)
   })
