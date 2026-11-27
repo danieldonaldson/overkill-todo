@@ -24,13 +24,15 @@ describe('DashboardNav', () => {
     resetSession()
   })
 
-  it('renders Home and Settings links', async () => {
+  it('renders Lists and Settings links, and no Home entry', async () => {
     session.set(account('user'))
     const screen = await render(DashboardNav)
 
+    // The lists overview is the dashboard home page (OT-013 D14).
     await expect
-      .element(screen.getByRole('link', { name: /home/i }))
+      .element(screen.getByRole('link', { name: 'Lists' }))
       .toHaveAttribute('href', '/dashboard')
+    expect(screen.getByRole('link', { name: /home/i }).elements()).toHaveLength(0)
     await expect
       .element(screen.getByRole('link', { name: /settings/i }))
       .toHaveAttribute('href', '/dashboard/settings')
@@ -46,7 +48,7 @@ describe('DashboardNav', () => {
     session.set(account('user'))
     const screen = await render(DashboardNav)
 
-    await expect.element(screen.getByRole('link', { name: /home/i })).toBeInTheDocument()
+    await expect.element(screen.getByRole('link', { name: 'Lists' })).toBeInTheDocument()
     expect(screen.container.querySelector('a[href="/dashboard/admin"]')).toBeNull()
   })
 
@@ -64,7 +66,7 @@ describe('DashboardNav', () => {
       if (role) session.set(account(role))
       const screen = await render(DashboardNav)
 
-      await expect.element(screen.getByRole('link', { name: /home/i })).toBeInTheDocument()
+      await expect.element(screen.getByRole('link', { name: 'Lists' })).toBeInTheDocument()
       expect(screen.container.querySelector('a[href="/dashboard/audit"]')).toBeNull()
     })
   }
@@ -83,7 +85,7 @@ describe('DashboardNav', () => {
     expect(session.user).toBeNull()
     const screen = await render(DashboardNav)
 
-    await expect.element(screen.getByRole('link', { name: /home/i })).toBeInTheDocument()
+    await expect.element(screen.getByRole('link', { name: 'Lists' })).toBeInTheDocument()
     expect(screen.container.querySelector('a[href="/dashboard/admin"]')).toBeNull()
 
     // A cached account without a role (e.g. stored by an older build) is no
@@ -105,21 +107,21 @@ describe('DashboardNav', () => {
     await expect
       .element(screen.getByRole('link', { name: /settings/i }))
       .toHaveAttribute('aria-current', 'page')
-    // Home is an exact match, so it is not current on a nested settings route.
+    // Lists owns /dashboard, but not the other pages under it.
     await expect
-      .element(screen.getByRole('link', { name: /home/i }))
+      .element(screen.getByRole('link', { name: 'Lists' }))
       .not.toHaveAttribute('aria-current')
   })
 
-  it.each(['/dashboard/lists', '/dashboard/lists/3f2b8c1e-9d4a-4f6b-8c2d-1e0a9b8c7d6e'])(
+  it.each(['/dashboard', '/dashboard/', '/dashboard/lists/3f2b8c1e-9d4a-4f6b-8c2d-1e0a9b8c7d6e'])(
     'marks Lists as the current page on %s, for every Member',
     async (pathname) => {
       const screen = await render(DashboardNav, { pathname })
       const link = screen.getByRole('link', { name: 'Lists' })
-      await expect.element(link).toHaveAttribute('href', '/dashboard/lists')
+      await expect.element(link).toHaveAttribute('href', '/dashboard')
       await expect.element(link).toHaveAttribute('aria-current', 'page')
       await expect
-        .element(screen.getByRole('link', { name: 'Home' }))
+        .element(screen.getByRole('link', { name: /settings/i }))
         .not.toHaveAttribute('aria-current')
     }
   )

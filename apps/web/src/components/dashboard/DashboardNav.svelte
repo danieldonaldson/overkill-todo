@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import HomeIcon from '@lucide/svelte/icons/home'
   import ListTodoIcon from '@lucide/svelte/icons/list-todo'
   import ScrollTextIcon from '@lucide/svelte/icons/scroll-text'
   import SettingsIcon from '@lucide/svelte/icons/settings'
@@ -35,9 +34,10 @@
     return () => document.removeEventListener('astro:page-load', sync)
   })
 
+  // The lists overview is the dashboard home page, so there is no Home entry
+  // (OT-013 D14).
   const baseLinks = [
-    { href: '/dashboard', label: 'Home', icon: HomeIcon },
-    { href: '/dashboard/lists', label: 'Lists', icon: ListTodoIcon },
+    { href: '/dashboard', label: 'Lists', icon: ListTodoIcon },
     { href: '/dashboard/settings', label: 'Settings', icon: SettingsIcon },
   ]
   const links = $derived([
@@ -48,10 +48,15 @@
       : []),
   ])
 
-  // Home is an exact match (every route starts with /dashboard); the others own
-  // their subtree so nested pages keep their tab lit.
-  const isActive = (href: string) =>
-    href === '/dashboard' ? currentPath === '/dashboard' : currentPath.startsWith(href)
+  // Lists owns the home page and every list address (every route starts with
+  // /dashboard, so a prefix match won't do); the others own their subtree so
+  // nested pages keep their tab lit.
+  const isActive = (href: string) => {
+    const path = currentPath.replace(/\/+$/, '')
+    return href === '/dashboard'
+      ? path === '/dashboard' || path.startsWith('/dashboard/lists/')
+      : path === href || path.startsWith(`${href}/`)
+  }
 </script>
 
 <nav aria-label="Dashboard" class="flex flex-1 items-center justify-end gap-2">
