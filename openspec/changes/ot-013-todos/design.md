@@ -598,7 +598,12 @@ Account stats can go above the lists later.
 - `pages/dashboard/lists/index.astro` is removed. `/dashboard/lists` sends the
   browser to `/dashboard` (the web server's fallback if it does that already,
   otherwise an explicit redirect in the Caddyfile and the Vite plugin), so one
-  page isn't recorded under two paths.
+  page isn't recorded under two paths. *Built (9.1):* the fallback wasn't
+  enough. Caddy's SPA fallback served the `/` meta-refresh stub, so it did
+  reach `/dashboard`, but only after loading an extra document, and `astro dev`
+  had no fallback at all. Both now answer `/dashboard/lists` and
+  `/dashboard/lists/` with a 302 to `/dashboard`. It's temporary, so browsers
+  don't cache it while there is no production.
 - Navigation: no Home entry. Lists links to `/dashboard` and is marked there and
   under `/dashboard/lists/`. In the specs, "Home" still means the page at
   `/dashboard`.

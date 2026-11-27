@@ -168,8 +168,8 @@ deleted elsewhere are handled; concurrent moves settle on one order.
 Delivers: D14; "Home shows the lists", "The old lists address", and the
 revised navigation, crash and panel-loading scenarios.
 
-- [ ] 9.1 `/dashboard` renders `ListsPanel` as the overview; remove `pages/dashboard/lists/index.astro` and make `/dashboard/lists` land on `/dashboard` (record in D14 whether the fallback was enough). New-list address replacement, delete-open-list and "Back to your lists" use `/dashboard`. Update `ListsPanel` tests. Verify with `just test-web` and the list-address spec under `astro preview`.
-- [ ] 9.2 Remove `HomePanel` and its test; drop it from `client_islands.json`, `ISLAND_TEMPLATES` and the backend island allowlist, moving the backend and reporter tests that use it as a sample name to `ListsPanel`. Verify with `just test` and `just test-web`.
+- [x] 9.1 `/dashboard` renders `ListsPanel` as the overview; remove `pages/dashboard/lists/index.astro` and make `/dashboard/lists` land on `/dashboard` (record in D14 whether the fallback was enough). New-list address replacement, delete-open-list and "Back to your lists" use `/dashboard`. Update `ListsPanel` tests. Verify with `just test-web` and the list-address spec under `astro preview`.
+- [x] 9.2 Remove `HomePanel` and its test; drop it from `client_islands.json`, `ISLAND_TEMPLATES` and the backend island allowlist, moving the backend and reporter tests that use it as a sample name to `ListsPanel`. Verify with `just test` and `just test-web`.
 - [ ] 9.3 Navigation: remove Home; Lists → `/dashboard`, marked on `/dashboard` and `/dashboard/lists/*`. Update `DashboardNav` tests.
 - [ ] 9.4 Flows: update the Playwright specs that pass through Home (dashboard, dashboard-optimistic, navigation-timing, web-vitals, analytics, browser-errors, token-refresh, list-address, integration signup/lists), and add the two new scenarios. Replace the `pending: '9.4'` entries in `docs/formal-coverage.yaml` with the tests that check them. Verify with `just e2e` and `just formal-coverage`.
 - [ ] 9.5 README if it mentions the placeholder; `just ci` green.

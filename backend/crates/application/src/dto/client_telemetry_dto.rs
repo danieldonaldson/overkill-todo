@@ -508,7 +508,7 @@ mod tests {
             json!({ "type": "navigation", "nav_type": "hard", "view_transition": "none",
                     "outcome": "completed", "total_ms": 900.0 }),
             island("SettingsPanel", "interactive", "soft"),
-            island("HomePanel", "ready", "hard"),
+            island("ListsPanel", "ready", "hard"),
         ]))
         .unwrap();
         let ClientEvent::Navigation(nav) = &batch.events[0] else {
@@ -562,10 +562,10 @@ mod tests {
                 assert!(parse(batch_with(&[nav])).is_err(), "{field} {bad}");
             }
         }
-        let mut slow = island("HomePanel", "ready", "hard");
+        let mut slow = island("ListsPanel", "ready", "hard");
         slow["ms"] = json!(MAX_DURATION_MS + 1.0);
         assert!(parse(batch_with(&[slow])).is_err());
-        let mut negative = island("HomePanel", "ready", "hard");
+        let mut negative = island("ListsPanel", "ready", "hard");
         negative["ms"] = json!(-0.5);
         assert!(parse(batch_with(&[negative])).is_err());
     }

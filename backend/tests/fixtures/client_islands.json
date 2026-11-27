@@ -6,7 +6,6 @@
     "AuthScreen",
     "DashboardHeader",
     "ForgotPasswordForm",
-    "HomePanel",
     "ListsPanel",
     "ModeWatcher",
     "ResetPasswordForm",

@@ -20,8 +20,9 @@ const hmrClientPort = process.env.HMR_CLIENT_PORT ? Number(process.env.HMR_CLIEN
 
 // One static shell answers every list address. Astro can't build a page per
 // list: the [id] page is built once with a placeholder id, and the web server
-// rewrites /dashboard/lists/<anything> to it (design D8). This plugin provides
-// the rewrite for `astro dev`; `pnpm preview` runs the production Caddyfile.
+// rewrites /dashboard/lists/<anything> to it (design D8), and redirects the old
+// overview address /dashboard/lists to /dashboard (D14). This plugin does both
+// for `astro dev`; `pnpm preview` runs the production Caddyfile.
 function listAddressShell() {
   const isListAddress = (url) => {
     const path = url.split('?')[0]
@@ -35,7 +36,15 @@ function listAddressShell() {
   return {
     name: 'list-address-shell',
     configureServer(server) {
-      server.middlewares.use((req, _res, next) => {
+      server.middlewares.use((req, res, next) => {
+        // The lists overview is the dashboard home page (OT-013 D14); the
+        // Caddyfile redirects the old address the same way.
+        if (req.url && /^\/dashboard\/lists\/?(\?|$)/.test(req.url)) {
+          res.statusCode = 302
+          res.setHeader('Location', '/dashboard')
+          res.end()
+          return
+        }
         if (req.url) req.url = rewrite(req.url)
         next()
       })

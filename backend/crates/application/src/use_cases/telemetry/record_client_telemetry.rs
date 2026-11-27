@@ -49,7 +49,6 @@ pub const PAGE_TEMPLATES: &[&str] = &[
     "/dashboard/settings",
     "/dashboard/admin",
     "/dashboard/audit",
-    "/dashboard/lists",
     "/dashboard/lists/[id]",
 ];
 
@@ -63,7 +62,6 @@ pub const ISLAND_TEMPLATES: &[&str] = &[
     "AuthScreen",
     "DashboardHeader",
     "ForgotPasswordForm",
-    "HomePanel",
     "ListsPanel",
     "ModeWatcher",
     "ResetPasswordForm",
@@ -550,7 +548,8 @@ mod tests {
     fn known_pages_keep_their_template_and_others_become_other() {
         assert_eq!(page_template("/login"), "/login");
         assert_eq!(page_template("/dashboard/settings/"), "/dashboard/settings");
-        assert_eq!(page_template("/dashboard/lists"), "/dashboard/lists");
+        // The old overview redirects to /dashboard (OT-013 D14).
+        assert_eq!(page_template("/dashboard/lists"), OTHER_PAGE);
         assert_eq!(
             page_template("/dashboard/lists/3f2b8c1e-9d4a-4f6b-8c2d-1e0a9b8c7d6e"),
             "/dashboard/lists/[id]"
@@ -1283,7 +1282,7 @@ mod tests {
             CHROME_DESKTOP,
         );
         uc.record(
-            batch("/nope", vec![island("HomePanel", IslandStage::Ready)]),
+            batch("/nope", vec![island("ListsPanel", IslandStage::Ready)]),
             None,
             CHROME_DESKTOP,
         );
@@ -1320,7 +1319,7 @@ mod tests {
                     310.0
                 ),
                 (
-                    "HomePanel",
+                    "ListsPanel",
                     OTHER_PAGE,
                     IslandStage::Ready,
                     NavType::Soft,
@@ -1392,13 +1391,13 @@ mod tests {
                 NavOutcome::Completed,
             )),
             ClientEvent::Island(ClientIslandEvent {
-                name: "HomePanel".into(),
+                name: "ListsPanel".into(),
                 stage: IslandStage::Interactive,
                 nav_type: NavType::Hard,
                 ms: 1.0,
             }),
             ClientEvent::Island(ClientIslandEvent {
-                name: "HomePanel".into(),
+                name: "ListsPanel".into(),
                 stage: IslandStage::Ready,
                 nav_type: NavType::Hard,
                 ms: 2.0,
