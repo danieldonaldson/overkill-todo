@@ -165,6 +165,15 @@ release needs the new routes; the backend applies the migration at boot.
    todo): the 5xx alert covers it, and its trace ID finds it in the logs
    without the todo's title.
 
+Account check (OT-015) on the first deploy: roll the server before web, then
+`just smoke https://<domain>`. By hand: open a list as one Member and sign in
+as another in a second tab; the first tab drops the first Member's lists at
+once and shows the second's. In the browser's network tools, repeat one of
+the second Member's list changes with `X-Account-Id` set to any other UUID: it
+gets 412 `account_changed` and nothing is saved. (A save already on its way
+during the switch is checked by `just e2e-integration`.) Later rollbacks:
+the web alone is fine; the server goes back past OT-015 only with the web.
+
 Security (OT-010), before launch:
 
 1. Add sign-in rate limiting at the edge (Traefik), per address and per

@@ -136,6 +136,7 @@ admin routes. A run fails on any of these:
 - valid input refused;
 - a protected route that serves a caller without credentials, or a missing
   CSRF header that doesn't get 403;
+- a change sent with another account's `X-Account-Id` that doesn't get 412;
 - an error body that isn't the standard shape or carries internal text.
 
 - **Reproducing:** a run prints its seed. `just fuzz-api <seed> <examples>`

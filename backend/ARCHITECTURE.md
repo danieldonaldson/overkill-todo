@@ -146,6 +146,17 @@ the group it's nested in (`path = "/login"` under `/auth` under `/api/v1`). Use 
   description can't miss a protection. Call them in the order the layers should
   run, innermost first. Admin roles are enforced on the group, not only by the
   handler's `AdminUser` / `SuperAdminUser` extractor.
+- **Account check (OT-015):** all tabs share one session, so a tab may still
+  show account A after B signs in elsewhere. The client names the account on
+  screen in `X-Account-Id` on every `POST`, `PUT`, `PATCH` and `DELETE`, taken
+  once and kept through resends. `require_auth()` compares it with the session's
+  account and answers 412 `account_changed` on any mismatch (an empty, repeated
+  or malformed value included), before fresh-session, role and handler checks,
+  and documents the header and the 412 on those methods. No header means no
+  check, so pages opened before the release keep working. A guard test in
+  `route_guards_integration.rs` checks every changing operation behind the
+  session. The web client then clears the tab's account and lists and reloads
+  with one message (threat model P-36).
 - **Public routes:** `tests/route_guards_integration.rs` walks every operation in
   the description. Each one must be in its `PUBLIC_ROUTES` list or refuse a
   request without a session, and every `/admin` operation must refuse a Member.
@@ -404,6 +415,7 @@ Decisions and their reasons: `openspec/changes/archive/2026-11-27-ot-013-todos/d
 - **Registration:** email + password → Argon2id hash → unverified user → email code.
 - **Email verification:** 6-digit code (hashed) → mark verified → complete signup → JWT + refresh token.
 - **Login:** email + password → Argon2id verify → JWT (HS512, 15 min) + refresh token (SHA-256 hash stored, 30 days) + CSRF token (double-submit cookie).
+- **Changes:** each changing request carries `X-Account-Id`; another account's ID → 412 `account_changed`, nothing saved → the tab reloads as the signed-in account.
 - **Token refresh:** refresh token → device fingerprint check → atomic rotate (single transaction) → new JWT + new refresh token.
 - **OAuth (Google):** authorization-code flow → server-to-server token exchange → Google ID-token signature verified against Google's JWKS (issuer + audience checked) → upsert `oauth_accounts` → auto-link only if email verified by both sides.
 
