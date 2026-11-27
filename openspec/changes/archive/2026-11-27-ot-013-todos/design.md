@@ -260,10 +260,15 @@ confirmed state, so undoing a failed save is removing it from the queue.
 - **Counts:** a loaded list's open count comes from its todos with the queue
   applied, unless `GET /lists` answered later and nothing is queued for it;
   other lists use `GET /lists`.
-- **Account check:** cookies are shared by all tabs, so a save is sent only if
-  the account last confirmed in any tab (an ID in `localStorage`) is this tab's.
-  If not, `/auth/me` decides first; the screen doesn't wait. Another account
-  clears the store. A switch while a request is already on its way isn't caught.
+- **Account check:** cookies are shared by all tabs, so another Member may
+  have signed in from a different one. Every save names this tab's account
+  (`X-Account-Id`), and the server refuses one meant for another with 412
+  `account_changed`; the tab then clears the store and reloads as the signed-in
+  account (OT-015). The account last confirmed in any tab (an ID in
+  `localStorage`) still clears an idle stale tab at once, through the `storage`
+  event. (Revised by OT-015 task 2.1: until the server check existed, each save
+  first compared that ID with this tab's and asked `/auth/me` when they
+  differed, which couldn't catch a switch while a request was on its way.)
 - **Session ended:** the client tells the store before it redirects
   (`sessionEnded()` in `lib/api/account-changed.ts`), which drops the queue, so
   leaving for the sign-in page doesn't ask to confirm. The save isn't repeated

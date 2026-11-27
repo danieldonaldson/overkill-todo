@@ -26,15 +26,6 @@ const CONFIRMED_UNTIL_KEY = 'overkill-todo-auth-user-confirmed-until'
  */
 export const ACCOUNT_KEY = 'overkill-todo-account'
 
-/** The confirmed account's ID, null if none, undefined if storage is blocked. */
-export function getConfirmedAccount(): string | null | undefined {
-  try {
-    return localStorage.getItem(ACCOUNT_KEY)
-  } catch {
-    return undefined
-  }
-}
-
 function setConfirmedAccount(id: string | null): void {
   try {
     if (id === null) localStorage.removeItem(ACCOUNT_KEY)

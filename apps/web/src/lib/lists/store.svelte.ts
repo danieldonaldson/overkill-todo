@@ -14,44 +14,20 @@ import {
   type Snapshot,
 } from './engine'
 
-// Set by the session store, which knows whose account this tab shows.
-let guard: () => Promise<void> = async () => {}
-
 const transport: ListsApi = {
   list: () => api.lists.list(),
-  createList: async (key, name) => {
-    await guard()
-    return api.lists.create({ key, name })
-  },
-  renameList: async (id, version, name) => {
-    await guard()
-    return api.lists.rename(id, { version, name })
-  },
-  deleteList: async (id, version, todoCount) => {
-    await guard()
-    return api.lists.deleteList(id, version, todoCount)
-  },
+  createList: (key, name) => api.lists.create({ key, name }),
+  renameList: (id, version, name) => api.lists.rename(id, { version, name }),
+  deleteList: (id, version, todoCount) => api.lists.deleteList(id, version, todoCount),
   getList: (id) => api.lists.get(id),
-  addTodo: async (listId, key, title) => {
-    await guard()
-    return api.lists.addTodo(listId, { key, title })
-  },
-  markTodo: async (listId, todoId, version, done) => {
-    await guard()
-    return api.lists.markTodo(listId, todoId, { version, done })
-  },
-  renameTodo: async (listId, todoId, version, title) => {
-    await guard()
-    return api.lists.renameTodo(listId, todoId, { version, title })
-  },
-  deleteTodo: async (listId, todoId, version) => {
-    await guard()
-    return api.lists.deleteTodo(listId, todoId, version)
-  },
-  moveTodo: async (listId, todoId, above, below) => {
-    await guard()
-    return (await api.lists.moveTodo(listId, todoId, { above, below })).open_todo_ids
-  },
+  addTodo: (listId, key, title) => api.lists.addTodo(listId, { key, title }),
+  markTodo: (listId, todoId, version, done) =>
+    api.lists.markTodo(listId, todoId, { version, done }),
+  renameTodo: (listId, todoId, version, title) =>
+    api.lists.renameTodo(listId, todoId, { version, title }),
+  deleteTodo: (listId, todoId, version) => api.lists.deleteTodo(listId, todoId, version),
+  moveTodo: async (listId, todoId, above, below) =>
+    (await api.lists.moveTodo(listId, todoId, { above, below })).open_todo_ids,
 }
 
 /** Text of a save that failed, kept until the Member submits or discards it. */
@@ -146,10 +122,6 @@ export const lists = {
   loadLists: (): Promise<void> => engine.loadLists(),
   loadList: (id: string): Promise<void> => engine.loadList(id),
   retry: (): void => engine.retry(),
-  /** Run before each save; a throw stops it from being sent. */
-  guardSaves(check: () => Promise<void>): void {
-    guard = check
-  },
   /** Sign-out: forget everything and load nothing. */
   reset,
   /** Another Member is signed in: forget everything, then panels load again. */

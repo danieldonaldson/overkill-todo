@@ -21,5 +21,6 @@ Delivers these scenarios:
 
 ## 2. Feature done
 
-- [ ] 2.1 Remove `ensureSameAccount` and `lists.guardSaves`, keeping the `storage` event (D7), and update OT-013 design D7. Verify with `just test-web` and the integration flow.
+- [x] 2.1 Remove `ensureSameAccount` and `lists.guardSaves`, keeping the `storage` event (D7), and update OT-013 design D7. Verify with `just test-web` and the integration flow.
+  - Done before any deploy: there is no production, so the server check and this removal first ship together. `just test-web` and `just e2e-integration` green, including "a save held while another Member signs in is refused".
 - [ ] 2.2 Update README and `backend/ARCHITECTURE.md` for the header, get `just ci` green, and archive the change.

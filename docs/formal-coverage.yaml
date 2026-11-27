@@ -493,7 +493,8 @@ capabilities:
             - web: 'apps/web/src/components/dashboard/ListsPanel.test.ts::keeps the picker usable when only the todos fail to load'
         'Another account signs in':
           checks:
-            - web: 'apps/web/src/lib/auth/session.svelte.test.ts::checks the account before a save when another tab changed it'
+            - web: 'apps/web/src/lib/auth/session.svelte.test.ts::sends a save straight away and checks the account only when another tab changed it'
+            - web: 'apps/web/src/lib/auth/session.svelte.test.ts::forgets the account and reloads with one message, however many are refused'
             - invariant: 'models/list_queue.qnt::nothingAfterReset'
             - broken: 'models/list_queue.qnt::retry_after_reset'
             - web: 'apps/web/src/lib/lists/client-model.replay.ts::replays every exported trace, step by step'
