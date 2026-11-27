@@ -9,8 +9,8 @@ found before Members feel them.
 
 ### Requirement: Named load scenarios run with one command
 The developer SHALL be able to run each load scenario by name with a single
-command against the prod-like local stack. The scenarios SHALL be: smoke and
-auth mix. Each scenario SHALL
+command against the prod-like local stack. The scenarios SHALL be: smoke, auth
+mix, lists, and large lists (1,000 todos in one list). Each scenario SHALL
 send requests at a set arrival rate, not with a fixed number of users waiting
 on each other, so a slow server shows up as higher latency rather than as fewer
 requests.
@@ -32,6 +32,10 @@ requests.
 - **WHEN** the load generator cannot start requests at the scenario's set rate (for example because the machine is saturated)
 - **THEN** the summary reports how many planned requests were not sent
 - **AND** the run fails rather than reporting results for a lower rate than planned
+
+#### Scenario: List scenarios start from the same lists
+- **WHEN** the developer runs a list scenario twice
+- **THEN** both runs start with the same number of lists and todos, whatever earlier runs left behind
 
 ### Requirement: Load only targets the local stack
 A load run SHALL target the local prod-like stack by default. A run SHALL refuse

@@ -135,7 +135,8 @@ the stated duration, and SHALL send a resolved notice when it clears:
 Telemetry (traces, logs and metrics) SHALL NOT contain passwords, password
 hashes, access or refresh tokens, verification or reset codes, magic-link
 tokens, OAuth codes or state, CSRF tokens, cookies, `Authorization` headers,
-session identifiers, or request and response bodies of auth routes. Email
+session identifiers, request and response bodies of auth, list and todo routes,
+list names or todo titles. Email
 addresses SHALL NOT appear in traces or backend logs; a Member is identified by
 user ID. Client IP addresses SHALL appear only in edge access logs.
 
@@ -158,6 +159,14 @@ user ID. Client IP addresses SHALL appear only in edge access logs.
 #### Scenario: Upstream error bodies are not stored
 - **WHEN** a call to an external identity provider fails
 - **THEN** the log line records the status and error kind but not the provider's response body
+
+#### Scenario: Todos leave no content behind
+- **WHEN** a Member creates and renames a list and adds, renames, completes, moves and deletes a todo
+- **THEN** a search of all telemetry from that window finds neither the list names nor the todo titles
+
+#### Scenario: Refused or failed saves leave no content behind
+- **WHEN** a list name or todo title is refused as invalid, conflicts with a change made elsewhere, or can't be saved because the database is unavailable
+- **THEN** no telemetry contains the name or title
 
 ### Requirement: Telemetry is kept for 30 days
 The system SHALL keep traces, logs and metrics for 30 days and delete older data
@@ -509,7 +518,7 @@ measured only when it first appears.
 
 #### Scenario: Home after a full page load
 - **WHEN** a Member opens the dashboard Home page with a full page load
-- **THEN** the Home panel's times to interactive and to ready are reported for a full page load
+- **THEN** the Lists panel's times to interactive and to ready are reported for `/dashboard` for a full page load
 
 #### Scenario: Settings after an in-site navigation
 - **WHEN** a Member moves from Home to Settings using the dashboard navigation
@@ -533,7 +542,8 @@ measured only when it first appears.
 
 ### Requirement: Browser reports never expose secrets or personal data
 Browser reports SHALL NOT contain query strings or URL fragments (in the page,
-in error messages, in stacks or in file names), email addresses, form field
+in error messages, in stacks or in file names), list IDs taken from a page's
+address, list names, todo titles, email addresses, form field
 values, cookies, tokens, codes, or request or response bodies. Browser reports
 SHALL NOT contain the client's IP address. The site SHALL store nothing in the
 browser (no cookies, no browser storage) for browser reports.
@@ -557,6 +567,14 @@ browser (no cookies, no browser storage) for browser reports.
 #### Scenario: Nothing stored in the browser
 - **WHEN** a Visitor opens any page and a browser error is reported
 - **THEN** no cookie or browser storage is written for browser reports
+
+#### Scenario: Script error on a list page
+- **WHEN** a script error whose message and stack include the list page's full address is reported
+- **THEN** a search of all browser reports finds no list ID
+
+#### Scenario: Content in a script error
+- **WHEN** adding, renaming or showing a todo fails with a script error
+- **THEN** no browser report contains the list name or the todo title
 
 ### Requirement: Browser reporting never affects the page
 Reporting browser errors and performance SHALL NOT delay page display or any
@@ -642,3 +660,25 @@ email the operator, and send a resolved notice when it clears, when:
 #### Scenario: Source maps are not public
 - **WHEN** a Visitor requests a source map file for any of the site's scripts
 - **THEN** the site answers 404
+
+### Requirement: List pages are measured as one page
+Browser errors, page loads, real-user performance, in-site navigations and
+panel loading on list pages SHALL be recorded under the one page template
+`/dashboard/lists/[id]`, whichever list is open. Moving between lists SHALL
+count as an in-site navigation to that page.
+
+#### Scenario: Several lists, one page
+- **WHEN** Members open thousands of different lists
+- **THEN** all measurements are under `/dashboard/lists/[id]` and the number of metric series does not grow with the number of lists
+
+#### Scenario: Moving between lists
+- **WHEN** a Member on one list selects another in the list picker
+- **THEN** one in-site navigation to `/dashboard/lists/[id]` is reported
+
+#### Scenario: Error on a list page
+- **WHEN** a script error happens on a list page
+- **THEN** it is recorded under the page `/dashboard/lists/[id]`, not `other`
+
+#### Scenario: Backend routes
+- **WHEN** Members send requests for many lists and todos
+- **THEN** request metrics are recorded per route template, not per list or todo

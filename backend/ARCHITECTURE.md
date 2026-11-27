@@ -372,7 +372,7 @@ exported, and all sessions signed out after a reused session token.
 
 ## Lists and todos
 
-Decisions and their reasons: `openspec/changes/ot-013-todos/design.md`.
+Decisions and their reasons: `openspec/changes/archive/2026-11-27-ot-013-todos/design.md`.
 
 - **Ownership is in the lookup.** Every list query takes the caller's ID, so
   another Member's list answers exactly like one that doesn't exist (P-35).
