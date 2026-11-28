@@ -134,6 +134,23 @@ Manual changes are reverted.
 its schema. After changing a version in `versions.env`, change the matching
 Application too, and run `./scripts/k8s-check.sh schemas` if it has CRDs.
 
+## Network policies
+
+Every pod is default deny in both directions (`cluster/policies/default-deny.yaml`),
+with DNS the only thing allowed to all. Each component's allowances are beside it:
+the cluster's in `cluster/policies/`, the app's in `base/network-policies.yaml`,
+and this cluster's own paths (Barman and Garage on the host, the API server) in
+`overlays/local/network-policies.yaml`. A new workload reaches nothing until its
+policy says so. To see what is being refused:
+
+```bash
+kubectl -n kube-system exec ds/cilium -c cilium-agent -- hubble observe --verdict DROPPED --last 50
+```
+
+To try a policy change without risk, set `policyAuditMode: true` in
+`cluster/cilium/values.yaml` first: drops become `AUDIT` verdicts and nothing is
+refused. Remove it to enforce.
+
 ## Secrets
 
 Each is a `SopsSecret` in `../secrets/local/<name>.sops.yaml`, decrypted in the

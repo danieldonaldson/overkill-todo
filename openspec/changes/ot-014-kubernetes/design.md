@@ -378,6 +378,42 @@ Traefik on its own host name (removed after):
   as the client sent them. Nothing behind the edge reads them today; 4.4 must
   overwrite `X-Analytics-Client-IP` (item 2) before Umami (slice 6) relies on it.
 
+### Slice 4, network policies (4.2, 2026-11-28)
+
+Built from traffic, not guesses (D16): 15 minutes of Hubble flows (45,102)
+while smoke ran, Barman took a backup and the primary switched over, then
+the policies under Cilium's audit mode while every component's pods were
+recreated, a chart re-fetched, a registration email sent, a volume made and
+deleted, and the same app traffic again. The only audited flows from real
+workloads were the ArgoCD controller retrying a repo-server pod just deleted.
+Enforcement then took 108 s from the push (Cilium's pods restart).
+
+Under enforcement, allowed and working: smoke (28), a registration (Turnstile
+on 443 and Ethereal on 587 seen leaving), `barman check` and a backup,
+streaming from Barman and both replicas, a switchover to db-1 with Barman
+following, a volume deleted by the provisioner's helper pod, and ArgoCD
+syncing this commit. Refused, tested from a pod in a new namespace and from
+debug containers inside web, backend and Traefik: anything to the database but
+the backend's 5432 and the instances' own traffic; web reaching anything;
+backend reaching web, the database's status port, the API server, ArgoCD, Garage
+or port 80; Traefik reaching the database, ArgoCD or the internet; the new pod
+reaching anything but DNS. The only drops logged were those tests. From the
+host, the app's role on `10.5.0.101` hits the new `pg_hba` reject, and the two
+LoadBalancer addresses answer only on 80/443 and 5432. Every operator path
+tried through `todo.k8s.test` (`/dashboard/`, `/metrics`, `/argocd`,
+`/pgadmin`, `/stats/login`, Traefik's `/api/rawdata`) is the web app's own
+page or a 404; `/stats/` should 404 under the edge contract (4.4).
+
+Found on the way: `k8s-check`'s schema generator closed the `anyOf`/`oneOf`
+branches in Cilium's policy schema, which only require a field, so every
+valid policy failed; it now leaves those open, and a misspelt field still fails.
+`CiliumClusterwideNetworkPolicy` with `endpointSelector: {}` also selects
+Cilium's health endpoint; its health is unaffected on one node.
+
+Not yet run under enforcement: a restore (the database's egress to Garage),
+and Hubble's certificate Job, which runs every four months or on install. The
+rebuild in 4.2's verification covers both.
+
 ### What slice 3 changed for later slices
 
 - The database restores on every creation; the first run is `just k8s-db-init`.
@@ -647,6 +683,38 @@ WAL archiving must continue from whichever instance is primary. Sending reads to
 the `-ro` service is backend work, a separate change on `main`, since replicas
 lag and the dashboard re-reads after its writes. _Alternative:_ one instance,
 which restarts in place but never fails over.
+
+**D16. Network policy: cluster-wide default deny (chosen 2026-11-28).** One
+`CiliumClusterwideNetworkPolicy` makes every pod default deny in both
+directions, in every namespace including `kube-system`, and allows only DNS to
+CoreDNS. Each component's allowances sit beside it: the cluster's in
+`deploy/k8s/cluster/policies/` (their own Application, wave -3), the app's as
+plain NetworkPolicies in the base (portable to any CNI), and what is this
+cluster's own in the local overlay: Barman's and Garage's address, and the API
+server, which only Cilium's policies can name. Policies are tried under
+Cilium's audit mode before they are enforced. Listed exceptions:
+
+- Host-network components (Cilium, the API server and the rest of the control
+  plane, Talos) aren't pod endpoints, so no policy applies; Cilium's host
+  firewall stays off.
+- The node reaches every pod, so kubelet's probes work. Here the API server is
+  on the node, so webhooks would pass anyway; they are allowed explicitly so
+  that doesn't matter.
+- DNS for every pod: it reveals no more than a pod can already see.
+- ArgoCD's repo-server reaches any address on 443 (GitHub and the chart
+  repositories), and the backend any public address on 443 and 587 (Turnstile,
+  SMTP): their addresses change. Cilium's FQDN policies could narrow these, at
+  the cost of its DNS proxy in every lookup's path; not done.
+- ArgoCD's server takes ingress from anywhere, as its chart's NetworkPolicy
+  says (policies add up, so a narrower one can't override it); it is reached
+  by port-forward, from the node.
+- The database's bridge address admits only 10.5.0.1 at the network, and
+  only Barman's role there in `pg_hba`, where CNPG's closing rule admitted any
+  role with a password.
+
+_Alternatives:_ policies for the app and edge only, with the cluster's
+components listed as exceptions (less work; the operator chose this one instead);
+per-namespace default deny (`kube-system` left open).
 
 ### Slice plan
 
