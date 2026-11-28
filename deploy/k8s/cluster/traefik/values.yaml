@@ -1,4 +1,9 @@
 # The edge (D6). It adopts a client's trace context; accepted, see D6's result.
+# No calls home: its network policy refuses them anyway (OT-014 4.2), and the
+# version is pinned in versions.env.
+global:
+  checkNewVersion: false
+  sendAnonymousUsage: false
 providers:
   kubernetesIngress:
     enabled: true

@@ -410,9 +410,25 @@ valid policy failed; it now leaves those open, and a misspelt field still fails.
 `CiliumClusterwideNetworkPolicy` with `endpointSelector: {}` also selects
 Cilium's health endpoint; its health is unaffected on one node.
 
-Not yet run under enforcement: a restore (the database's egress to Garage),
-and Hubble's certificate Job, which runs every four months or on install. The
-rebuild in 4.2's verification covers both.
+Rebuild under the policies (`k8s-down`, `k8s-up` by the operator, 19:44):
+Hubble's certificate Job ran, the database restored from Garage (the recovery
+Job's egress) and both replicas joined, every Application Synced and Healthy,
+smoke passed, and no workload's traffic was dropped but one: Traefik checking
+for a new version at `update.traefik.io`, now turned off in its values.
+
+The rebuild found a slice 3 bug, not a policy one: Barman couldn't resume,
+because the restore stopped one segment short of what Barman had received
+and Postgres started a new timeline there. Barman keeps the last finished
+segment in its streaming directory when there is no `.partial`, to know where
+to resume, and doesn't archive it. A graceful `k8s-down` makes exactly that:
+CNPG switches WAL as the primary stops. `k8s-up` copied only `.partial` files,
+so that segment never reached Garage. This time it held only the shutdown's
+checkpoint and switch (read with `pg_waldump`), so nothing was lost; under
+writes it would have been their last segment. 3.12's VM kill left a `.partial`
+and so didn't show it. `k8s-up` now copies whatever Barman's streaming
+directory holds. Barman recovered with `barman receive-wal --reset` (an empty
+`.partial` on the new timeline, after which it archived the old segment) and
+a backup to cover the fork.
 
 ### What slice 3 changed for later slices
 
@@ -591,8 +607,9 @@ Barman's hook scripts (`barman-cloud-backup`, `barman-cloud-wal-archive`) copy
 each backup and finished WAL file to Garage, in the layout the plugin restores
 from; in the cluster the plugin only restores, so WAL archiving and the
 ScheduledBackup leave the local overlay, and base backups are taken once. Before
-a rebuild restores, `k8s-up` copies Barman's open `.partial` file to Garage under
-its segment's name, so recovery replays everything Barman received. While Barman
+a rebuild restores, `k8s-up` copies what Barman's streaming directory still
+holds (its open `.partial`, or the last finished segment it keeps back) to Garage
+under its segment's name, so recovery replays everything Barman received. While Barman
 is down the slot holds WAL on the database's disk, capped by
 `max_slot_wal_keep_size`, and `k8s-status` names the lag. Slice 3 first proves
 that a backup and WAL uploaded by the hooks, and a renamed `.partial`, restore

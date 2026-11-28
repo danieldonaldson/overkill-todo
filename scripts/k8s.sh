@@ -228,26 +228,30 @@ CONF
 }
 barman() { docker exec "$barman_container" barman "$@"; }
 
-# Barman uploads only finished WAL files; the one it was streaming into when the
-# cluster went is a .partial in its volume. With the old cluster gone, copy it to
-# Garage under its segment's name, so the restore replays everything Barman
-# received (Postgres stops at the end of its records). Only from `up`: while a
-# cluster runs, the segment is still being written.
-barman_push_partial() {
+# Barman archives, and so uploads, only what it no longer needs in its streaming
+# directory: it keeps the .partial it was writing when the cluster went, or, if
+# there is none, the last finished file, to know where to resume. A graceful
+# `down` leaves the latter: CNPG switches WAL as the primary stops, finishing the
+# segment (OT-014 4.2's rebuild restored without it). With the old cluster gone,
+# copy whatever is left to Garage under its segment's name, so the restore
+# replays everything Barman received (Postgres stops at the end of its records).
+# Only from `up`: while a cluster runs, the segment is still being written.
+barman_push_newest() {
   local cloud="--endpoint-url http://$gateway:3900 --addressing-style path"
   local out
   # shellcheck disable=SC2016 # expanded in the container
   out=$(docker exec "$barman_container" sh -c '
     set -e
-    for p in /var/lib/barman/'"$barman_server"'/streaming/*.partial; do
-      [ -e "$p" ] || exit 0
+    for p in /var/lib/barman/'"$barman_server"'/streaming/*; do
+      [ -f "$p" ] || continue
+      case $p in *.tmp) continue ;; esac
       seg=$(basename "$p" .partial)
       cp "$p" "/tmp/$seg"
       barman-cloud-wal-archive '"$cloud"' -z s3://'"$garage_bucket/$barman_server $barman_server"' "/tmp/$seg"
       rm "/tmp/$seg"
       echo "$seg"
-    done') || die "couldn't copy Barman's open WAL file to Garage: the restore would miss its writes"
-  if [[ -n $out ]]; then say "copied Barman's open WAL file $out to Garage"; fi
+    done') || die "couldn't copy Barman's newest WAL file to Garage: the restore would miss its writes"
+  if [[ -n $out ]]; then say "copied Barman's newest WAL files to Garage: ${out//$'\n'/ }"; fi
 }
 
 # One line in /etc/hosts, tagged so `down` removes only its own.
@@ -301,7 +305,7 @@ cmd_up() {
 
   garage_start
   barman_start
-  barman_push_partial
+  barman_push_newest
 
   install -m 600 "$tmp/config/talosconfig" "$TALOSCONFIG"
   talosctl config endpoint "$node"
