@@ -430,6 +430,27 @@ directory holds. Barman recovered with `barman receive-wal --reset` (an empty
 `.partial` on the new timeline, after which it archived the old segment) and
 a backup to cover the fork.
 
+### Slice 4, admission and memory (4.3, 2026-11-28)
+
+Before: every namespace already had Pod Security, at Talos's `baseline`
+default where unlabelled, and only Cilium, Hubble's Job and the control plane
+lacked memory limits (D12 lists why some still do). ArgoCD's `baseline` label
+was stale: its whole chart passes `restricted`, checked by server dry run with
+`warn` set, since `enforce` alone checks only pods, not their controllers.
+
+The default went to `restricted` on the running node with `talosctl patch`
+(no reboot) and in the committed patch for `k8s-up`, checked against a fresh
+`talosctl gen config`; patch lists are appended, so `kube-system`'s exemption
+isn't repeated. Server dry runs in a new unlabelled namespace, the app's and
+ArgoCD's: a privileged container, a host path, the host network and a root
+container are all rejected; a compliant pod is accepted. A pod with no limit
+in the app namespace gets 256 MiB.
+
+Memory hog: a pod limited to 64 MiB reading 300 MiB into memory, beside an idle
+neighbour with the same limit. The kernel's cgroup OOM killer ended it three
+times in 75 s (`OOMKilled`, exit 137); the neighbour and every other pod in
+the cluster kept their restart counts.
+
 ### What slice 3 changed for later slices
 
 - The database restores on every creation; the first run is `just k8s-db-init`.
@@ -662,19 +683,34 @@ config, then workloads. ArgoCD no longer assesses Application health by default,
 so we restore that check for waves to wait, and custom resources use
 `SkipDryRunOnMissingResource`. The UI is reached by port-forward only.
 
-**D12. Admission and limits.** Pod Security Admission, built in, set to
-`restricted` on the app
-namespace, which also holds its CNPG cluster (the backend reads the Secret CNPG
-generates, and a pod can't read another namespace's), and on the analytics
-namespace, with its own. Namespaces are committed manifests carrying these
-labels, in the first wave, rather than created by ArgoCD. Each base sets its own
-namespace (`deploy/k8s/base` sets none today); the overlays stop transforming it.
-Observability is
-`restricted` except the log collector, which reads host paths and gets its own
-`privileged` namespace. Cilium, ArgoCD, the SOPS operator, Reloader, storage, Traefik, cert-manager and CNPG
-are listed exceptions with reasons, and have limits where their charts set
-them. CNPG, cert-manager and Traefik turned out to run under `restricted`
-unchanged (2026-11-26), so they aren't exceptions. _Alternative:_ Kyverno, more capable but unneeded for this.
+**D12. Admission and limits.** Pod Security Admission, built in. The
+cluster's default is `restricted` (Talos's `KubeAdmissionControlConfig`, raised
+from its `baseline` in 4.3), so every namespace, a new one included, is
+restricted unless labelled otherwise. The app namespace also holds its CNPG
+cluster (the backend reads the Secret CNPG generates, and a pod can't read
+another namespace's); analytics gets its own. Namespaces are committed manifests
+carrying their labels, in the first wave, rather than created by ArgoCD; each
+base sets its own namespace and the overlays don't transform it. Observability
+is `restricted` except the log collector, which reads host paths and gets its
+own `privileged` namespace.
+
+Every container has a memory limit: the charts' own, or a `LimitRange` default
+(256 MiB, request 64 MiB) in each namespace but `kube-system`, which catches
+those that set none (ArgoCD's Redis password Job). Listed exceptions:
+
+- `kube-system` is exempt from Pod Security (Talos's default, kept): Cilium
+  and the control plane need the host's network, paths and privileges.
+- `local-path-storage` is `privileged`: its helper pods mount a host path to
+  make and remove volume directories. Its provisioner has a limit.
+- Cilium's agent has no memory limit: killed, it stops updating every pod's
+  networking and policy. Its operator, Envoy and certificate Job have limits.
+- The control plane (API server, controller manager, scheduler, etcd) has
+  none: Talos runs it as static pods, and the API server already uses 1.1 GiB.
+
+ArgoCD, CNPG, cert-manager, Traefik, the SOPS operator and Reloader all run
+under `restricted` unchanged (ArgoCD's chart, hook Job included, checked in
+4.3), so none is an exception. _Alternative:_ Kyverno, more capable but
+unneeded for this.
 
 **D13. Manifest checks.** `kubeconform` v0.8.0 in strict mode, with custom
 resource schemas generated from the pinned definitions and committed, so CNPG,

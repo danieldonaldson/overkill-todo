@@ -151,6 +151,15 @@ To try a policy change without risk, set `policyAuditMode: true` in
 `cluster/cilium/values.yaml` first: drops become `AUDIT` verdicts and nothing is
 refused. Remove it to enforce.
 
+## Pod Security and memory
+
+Every namespace is `restricted` unless labelled otherwise (the cluster default,
+in `cluster/talos/patch.yaml`); `kube-system` is exempt and `local-path-storage`
+is `privileged`, for reasons in design.md D12. A pod asking for more is
+rejected; its Deployment shows why in `kubectl describe replicaset`. Every
+container has a memory limit, its own or its namespace's `LimitRange` default
+(256 MiB), and one that exceeds it restarts alone.
+
 ## Secrets
 
 Each is a `SopsSecret` in `../secrets/local/<name>.sops.yaml`, decrypted in the
