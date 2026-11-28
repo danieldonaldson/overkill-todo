@@ -1,10 +1,12 @@
 # Committed rather than created by ArgoCD, so they carry Pod Security labels (D12).
+# The cluster's default is restricted too (cluster/talos/patch.yaml); the labels
+# say so where it matters, and local-path-storage is the one exception.
 apiVersion: v1
 kind: Namespace
 metadata:
   name: argocd
   labels:
-    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/enforce: restricted
   annotations:
     argocd.argoproj.io/sync-wave: '-5'
     argocd.argoproj.io/sync-options: Prune=false
@@ -29,7 +31,8 @@ metadata:
     argocd.argoproj.io/sync-wave: '-5'
     argocd.argoproj.io/sync-options: Prune=false
 ---
-# Its helper pods mount host paths.
+# The exception (D12): its helper pods mount a host path to make and remove
+# volume directories, which only privileged allows.
 apiVersion: v1
 kind: Namespace
 metadata:

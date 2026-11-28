@@ -27,14 +27,30 @@ securityContext:
         SETUID,
       ]
     cleanCiliumState: [NET_ADMIN, SYS_ADMIN, SYS_RESOURCE]
+# The agent has no memory limit (D12): killed, it stops updating every pod's
+# networking and policy. Peaked at 280 MiB.
 resources:
   requests:
     memory: 320Mi
+# Envoy serves only L7 features, which nothing here uses; peaked at 14 MiB.
+envoy:
+  resources:
+    requests: { memory: 16Mi }
+    limits: { memory: 128Mi }
+# Hubble's certificate Job.
+certgen:
+  resources:
+    requests: { memory: 16Mi }
+    limits: { memory: 128Mi }
 # Restart on a config change; otherwise a changed setting waits for a reboot.
 rollOutCiliumPods: true
 operator:
   # The default 2 share a host port, so on one node the second stays Pending.
   replicas: 1
+  # Peaked at 44 MiB (4.3).
+  resources:
+    requests: { memory: 48Mi }
+    limits: { memory: 256Mi }
   rollOutPods: true
 hubble:
   enabled: true

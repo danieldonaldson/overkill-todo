@@ -20,3 +20,21 @@ apiVersion: v1alpha1
 kind: UserVolumeConfig
 name: local-path
 volumeType: directory
+---
+# Pod Security (D12, 4.3): every namespace is restricted unless its label says
+# otherwise, so a new one starts strict. Talos's default enforces only baseline;
+# its exemption for kube-system stays (Cilium and the control plane need the
+# host), and isn't repeated here: lists in a patch are appended.
+apiVersion: v1alpha1
+kind: KubeAdmissionControlConfig
+name: PodSecurity
+configuration:
+  apiVersion: pod-security.admission.config.k8s.io/v1alpha1
+  kind: PodSecurityConfiguration
+  defaults:
+    enforce: restricted
+    enforce-version: latest
+    audit: restricted
+    audit-version: latest
+    warn: restricted
+    warn-version: latest

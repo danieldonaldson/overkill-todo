@@ -12,3 +12,4 @@ resources:
   - database.yaml
   - ingress.yaml
   - network-policies.yaml
+  - limits.yaml

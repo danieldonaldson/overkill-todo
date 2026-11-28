@@ -1,0 +1,14 @@
+# A memory limit for any container in the app's namespace that doesn't set one
+# (OT-014 D12): the app's own all do, and so do CNPG's instances and Jobs.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: default-memory
+  annotations:
+    # Before any pod, with the namespace.
+    argocd.argoproj.io/sync-wave: '-2'
+spec:
+  limits:
+    - type: Container
+      default: { memory: 256Mi }
+      defaultRequest: { memory: 64Mi }
