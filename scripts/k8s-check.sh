@@ -49,7 +49,7 @@ pinned() { # Application, versions.env value
 
 cmd_check() {
   local dir f
-  for dir in deploy/k8s/overlays/*/ deploy/k8s/cluster/storage deploy/k8s/cluster/edge; do
+  for dir in deploy/k8s/overlays/*/ deploy/k8s/cluster/storage deploy/k8s/cluster/edge deploy/k8s/cluster/policies; do
     check_rendered "$dir" kubectl kustomize "$dir"
   done
   for f in "$apps"/*.yaml deploy/secrets/*/*.sops.yaml; do
@@ -77,7 +77,9 @@ from_crd() {
         (if has("properties") and (has("additionalProperties") | not)
             and .["x-kubernetes-preserve-unknown-fields"] != true
          then .additionalProperties = false else . end)
-        | with_entries(.value |= close)
+        # anyOf/oneOf branches only require a field (Cilium: one selector, at
+        # least one rule); closing them would reject the fields beside it.
+        | with_entries(if .key == "anyOf" or .key == "oneOf" then . else .value |= close end)
       elif type == "array" then map(close) else . end;
     . as $crd | .spec.versions[] | select(.served) |
     { path: "\($crd.spec.group)/\($crd.spec.names.kind | ascii_downcase)_\(.name).json",
@@ -100,6 +102,8 @@ cmd_schemas() {
   from_crd "cloudnative-pg/cloudnative-pg/$CNPG_VERSION/config/crd/bases/postgresql.cnpg.io_databases.yaml"
   from_crd "cilium/cilium/v$CILIUM_VERSION/pkg/k8s/apis/cilium.io/client/crds/v2/ciliumloadbalancerippools.yaml"
   from_crd "cilium/cilium/v$CILIUM_VERSION/pkg/k8s/apis/cilium.io/client/crds/v2alpha1/ciliuml2announcementpolicies.yaml"
+  from_crd "cilium/cilium/v$CILIUM_VERSION/pkg/k8s/apis/cilium.io/client/crds/v2/ciliumnetworkpolicies.yaml"
+  from_crd "cilium/cilium/v$CILIUM_VERSION/pkg/k8s/apis/cilium.io/client/crds/v2/ciliumclusterwidenetworkpolicies.yaml"
   from_crd "cert-manager/cert-manager/$CERT_MANAGER_VERSION/deploy/crds/cert-manager.io_clusterissuers.yaml"
   from_crd "cert-manager/cert-manager/$CERT_MANAGER_VERSION/deploy/crds/cert-manager.io_issuers.yaml"
   from_crd "cert-manager/cert-manager/$CERT_MANAGER_VERSION/deploy/crds/cert-manager.io_certificates.yaml"

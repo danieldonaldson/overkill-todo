@@ -1,0 +1,49 @@
+# The CNPG operator and the barman-cloud plugin. The database's side of these
+# paths is in deploy/k8s/base/network-policies.yaml.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: cnpg-operator
+  namespace: cnpg-system
+spec:
+  description: The operator drives the API, its plugin and each instance's status port.
+  endpointSelector:
+    matchLabels: { app.kubernetes.io/name: cloudnative-pg }
+  ingress:
+    - fromEntities: [kube-apiserver]
+      toPorts:
+        - ports: [{ port: '9443', protocol: TCP }]
+  egress:
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports: [{ port: '6443', protocol: TCP }]
+    - toEndpoints:
+        - matchLabels: { app.kubernetes.io/name: plugin-barman-cloud }
+      toPorts:
+        - ports: [{ port: '9090', protocol: TCP }]
+    # Every database's instances; add a namespace here with its cluster.
+    - toEndpoints:
+        - matchExpressions:
+            - { key: k8s:io.kubernetes.pod.namespace, operator: In, values: [overkill-todo] }
+            - { key: cnpg.io/cluster, operator: Exists }
+      toPorts:
+        - ports: [{ port: '8000', protocol: TCP }]
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: barman-cloud-plugin
+  namespace: cnpg-system
+spec:
+  description: The plugin answers the operator and reads the API.
+  endpointSelector:
+    matchLabels: { app.kubernetes.io/name: plugin-barman-cloud }
+  ingress:
+    - fromEndpoints:
+        - matchLabels: { app.kubernetes.io/name: cloudnative-pg }
+      toPorts:
+        - ports: [{ port: '9090', protocol: TCP }]
+  egress:
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports: [{ port: '6443', protocol: TCP }]

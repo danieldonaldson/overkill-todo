@@ -1,0 +1,35 @@
+# The edge: the only thing reachable from outside the cluster but the
+# database's address for Barman (overlays/local).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: traefik
+  namespace: traefik
+spec:
+  endpointSelector:
+    matchLabels: { app.kubernetes.io/name: traefik }
+  ingress:
+    # HTTP (redirected) and HTTPS through its LoadBalancer address.
+    - fromEntities: [world]
+      toPorts:
+        - ports:
+            - { port: '8000', protocol: TCP }
+            - { port: '8443', protocol: TCP }
+  egress:
+    # It watches Ingresses, Services and its own resources.
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports: [{ port: '6443', protocol: TCP }]
+    # The app's two Services; each also admits only Traefik (base).
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: overkill-todo
+            app.kubernetes.io/name: backend
+      toPorts:
+        - ports: [{ port: '4322', protocol: TCP }]
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: overkill-todo
+            app.kubernetes.io/name: web
+      toPorts:
+        - ports: [{ port: '8080', protocol: TCP }]

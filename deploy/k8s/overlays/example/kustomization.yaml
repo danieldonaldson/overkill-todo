@@ -5,6 +5,9 @@ resources:
   - ../../base
   - object-store.yaml
   # Secrets are SopsSecrets in deploy/secrets/<env>/, never a plain Secret here.
+  # The base's NetworkPolicies leave the database no egress beyond its own
+  # instances: add the API server (CNPG) and the object store, as
+  # overlays/local/network-policies.yaml does for its cluster.
 images:
   - name: backend
     newName: ghcr.io/OWNER/REPO/backend

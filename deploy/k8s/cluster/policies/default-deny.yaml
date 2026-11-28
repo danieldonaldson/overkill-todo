@@ -1,0 +1,28 @@
+# Every pod in every namespace, present and future: nothing in, nothing out,
+# but name lookups. An empty ingress rule turns on default deny without
+# allowing anything; the egress rule does the same for egress.
+#
+# The node itself (`host`, which here is also the API server) still reaches
+# every pod: Cilium allows it so kubelet's probes work. Webhooks are allowed
+# explicitly anyway, so they don't depend on that.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: default-deny
+spec:
+  description: Default deny; DNS through CoreDNS only.
+  endpointSelector: {}
+  ingress:
+    - {}
+  egress:
+    # Every pod gets DNS, rather than each one listing it: it reveals nothing
+    # a pod can't already see, and CoreDNS answers only cluster names and
+    # what Talos's resolver forwards.
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - { port: '53', protocol: UDP }
+            - { port: '53', protocol: TCP }

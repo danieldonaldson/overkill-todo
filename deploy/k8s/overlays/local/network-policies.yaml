@@ -1,0 +1,38 @@
+# The database's paths that are this cluster's own (OT-014 4.2); the rest is in
+# the base. 10.5.0.1 is the host on the VM bridge, where Barman and Garage run.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: database-host
+  namespace: overkill-todo
+spec:
+  podSelector:
+    matchLabels: { cnpg.io/cluster: overkill-todo-db }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    # Barman streams from the primary's LoadBalancer address (10.5.0.101). Any
+    # instance may be the primary, so all admit it; pg_hba admits only Barman's
+    # role from the bridge.
+    - from:
+        - ipBlock: { cidr: 10.5.0.1/32 }
+      ports: [{ port: 5432, protocol: TCP }]
+  egress:
+    # A restore reads base backups and WAL from Garage.
+    - to:
+        - ipBlock: { cidr: 10.5.0.1/32 }
+      ports: [{ port: 3900, protocol: TCP }]
+---
+# CNPG's instance manager and Jobs read and update their Cluster. A plain
+# NetworkPolicy can't name the API server, so this one is Cilium's.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: database-api-server
+  namespace: overkill-todo
+spec:
+  endpointSelector:
+    matchLabels: { cnpg.io/cluster: overkill-todo-db }
+  egress:
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports: [{ port: '6443', protocol: TCP }]

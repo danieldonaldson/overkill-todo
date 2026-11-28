@@ -11,3 +11,4 @@ resources:
   - web.yaml
   - database.yaml
   - ingress.yaml
+  - network-policies.yaml
