@@ -155,7 +155,8 @@ refused. Remove it to enforce.
 
 Every namespace is `restricted` unless labelled otherwise (the cluster default,
 in `cluster/talos/patch.yaml`); `kube-system` is exempt and `local-path-storage`
-is `privileged`, for reasons in design.md D12. A pod asking for more is
+is `privileged`, for reasons in design.md D12. The latter admits only the
+provisioner's own pods (`cluster/storage/admission.yaml`). A pod asking for more is
 rejected; its Deployment shows why in `kubectl describe replicaset`. Every
 container has a memory limit, its own or its namespace's `LimitRange` default
 (256 MiB), and one that exceeds it restarts alone.

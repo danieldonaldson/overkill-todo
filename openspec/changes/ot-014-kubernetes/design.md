@@ -446,6 +446,22 @@ ArgoCD's: a privileged container, a host path, the host network and a root
 container are all rejected; a compliant pod is accepted. A pod with no limit
 in the app namespace gets 256 MiB.
 
+`local-path-storage` was the hole left (the operator's catch): `privileged`
+lets anyone who can start a pod there have root on the node, and the
+provisioner's Role can, while it ran as root, unhardened, and started helpers
+from `busybox:latest`. Now both images are pinned by digest, the provisioner is
+hardened and an admission policy holds the namespace to the helpers' shape
+(D12). The provisioner refuses a helper template that adds a capability, so
+the helpers drop the rest of containerd's defaults instead. Tested: a volume
+made, written as uid 26 into a 0700 directory, and deleted, its directory
+gone from the node; the helpers ran from the pinned digest with 13
+capabilities dropped and only `/var/mnt/local-path/` mounted. As the
+provisioner's own service account, its helper's shape is admitted and the
+host root, a sibling path, privileged, an added `SYS_ADMIN`, the host network
+and PID namespace, an unpinned image, an init container and no seccomp are each
+denied with their reason; `kubectl debug` on the provisioner and a pod started
+by the cluster admin are denied too. An admin can still delete the policy.
+
 Memory hog: a pod limited to 64 MiB reading 300 MiB into memory, beside an idle
 neighbour with the same limit. The kernel's cgroup OOM killer ended it three
 times in 75 s (`OOMKilled`, exit 137); the neighbour and every other pod in
@@ -701,7 +717,14 @@ those that set none (ArgoCD's Redis password Job). Listed exceptions:
 - `kube-system` is exempt from Pod Security (Talos's default, kept): Cilium
   and the control plane need the host's network, paths and privileges.
 - `local-path-storage` is `privileged`: its helper pods mount a host path to
-  make and remove volume directories. Its provisioner has a limit.
+  make and remove volume directories, which no other level allows. A
+  `ValidatingAdmissionPolicy` (built in, CEL) narrows it back: pods there only
+  from the provisioner or its ReplicaSet, host paths only under
+  `/var/mnt/local-path`, no host namespaces, privilege, escalation, added
+  capability, init or ephemeral container, and images by digest. The
+  provisioner itself runs as `restricted` would require; the helpers run as
+  root (the directory is root's) with every default capability dropped but
+  `DAC_OVERRIDE`, which teardown needs for a pod's own 0700 directories.
 - Cilium's agent has no memory limit: killed, it stops updating every pod's
   networking and policy. Its operator, Envoy and certificate Job have limits.
 - The control plane (API server, controller manager, scheduler, etcd) has
