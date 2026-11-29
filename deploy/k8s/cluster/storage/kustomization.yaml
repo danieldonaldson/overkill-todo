@@ -1,8 +1,18 @@
 # local-path-provisioner v0.0.37, with its path on Talos's writable volume (D8).
+#
+# Its namespace is the one Pod Security exception (D12): the helper pods it
+# starts to make and remove volume directories mount a host path. So the rest
+# is held tight here instead: both images by digest, the provisioner itself as
+# restricted, the helpers with one capability, and admission.yaml refusing any
+# pod there but those shapes.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - upstream.yaml # vendored unchanged
+  - admission.yaml
+images:
+  - name: docker.io/rancher/local-path-provisioner
+    digest: sha256:e757967a5ec338f6a9b371c5a9688bedaa8c3578ea3dd4db329ea0084be0a86f # v0.0.37
 patches:
   # Committed with its Pod Security label in apps/namespaces.yaml.
   - patch: |
@@ -20,6 +30,32 @@ patches:
       data:
         config.json: |
           {"nodePathMap": [{"node": "DEFAULT_PATH_FOR_NON_LISTED_NODES", "paths": ["/var/mnt/local-path"]}]}
+        # Upstream's runs busybox:latest as root with every default capability.
+        # Root stays (the directory is root's); DAC_OVERRIDE lets teardown
+        # remove what a pod's own user left (Postgres's 0700 directories).
+        helperPod.yaml: |
+          apiVersion: v1
+          kind: Pod
+          metadata:
+            name: helper-pod
+          spec:
+            priorityClassName: system-node-critical
+            tolerations:
+              - key: node.kubernetes.io/disk-pressure
+                operator: Exists
+                effect: NoSchedule
+            securityContext:
+              seccompProfile: { type: RuntimeDefault }
+            containers:
+              - name: helper-pod
+                image: docker.io/library/busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+                imagePullPolicy: IfNotPresent
+                securityContext:
+                  allowPrivilegeEscalation: false
+                  capabilities: { drop: [ALL], add: [DAC_OVERRIDE] }
+                resources:
+                  requests: { cpu: 10m, memory: 8Mi }
+                  limits: { memory: 32Mi }
   - patch: |
       apiVersion: storage.k8s.io/v1
       kind: StorageClass
@@ -36,8 +72,18 @@ patches:
       spec:
         template:
           spec:
+            # It only talks to the API server; the helpers touch the disk.
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 65534
+              runAsGroup: 65534
+              seccompProfile: { type: RuntimeDefault }
             containers:
               - name: local-path-provisioner
                 resources:
                   requests: { cpu: 10m, memory: 32Mi }
                   limits: { memory: 128Mi }
+                securityContext:
+                  allowPrivilegeEscalation: false
+                  readOnlyRootFilesystem: true
+                  capabilities: { drop: [ALL] }
