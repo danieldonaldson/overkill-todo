@@ -526,6 +526,60 @@ info. The message is now `record.message`, and severity Postgres's own
 `error_severity` (`LOG` as info, `ERROR` as error). `just obs-check` validates
 the merged pair as well as `config.yaml`.
 
+### Slice 5, the stack on the cluster (5.2, 2026-11-29)
+
+App images moved to bcc6259 (main's tip; no migration since 47c6baf) first.
+
+Built as planned: `deploy/observability/kustomization.yaml` reads compose's
+files, images by digest (`k8s-check` fails if they leave compose's). Two
+collectors: the log agent (`agent.yaml` + 5.1's `pods.yaml`) in its own
+`privileged` namespace sends parsed lines unredacted over OTLP to the main
+collector (`config.yaml` + `cluster.yaml`), which runs every processor.
+postgres_exporter runs beside the database, in the app's namespace, as a
+`monitoring` role (pg_monitor only, its own secret), verifying CNPG's CA.
+Every policy is beside what it serves; the app's side (backend OTLP and probe,
+the exporter) is in the stack's files, so the base knows nothing of it.
+Fixed on the way: the backend's endpoint was gRPC's port (4317); it speaks
+OTLP over HTTP (4318).
+
+Redaction, split, tested before deploying (copied-shape CRI lines through
+agent and main collector in Docker): every secret removed but one Traefik
+wrote, `email=carol%40example.com`. The email rule now matches `%40` too
+(compose's as well).
+
+On the cluster, policies under audit mode: every flow of the stack
+FORWARDED, no AUDIT verdict; then enforced, no drop. Verified: traces from
+edge and backend (edge and backend spans join in one trace), logs from all
+four sources (backend, web, db, edge), metrics (`pg_up`, the backend probe,
+every scrape target `up`), an alert emailed through Ethereal
+(`alertmanager_notifications_total{integration="email"}` 1, no failure),
+Grafana's sign-in and all three datasources, nothing of the stack reachable
+on the edge's address. Probes carrying secrets (a sign-in, a magic-link JWT
+and URL-encoded email in a query string, a registration, a reset code) left
+nothing in traces, and nothing in logs but one value, below.
+
+Found:
+
+- **The backend logs rejected input.** `ValidatedJson` logs
+  `tracing::error!("Validation error: {:?}", e)`, whose Debug form carries each
+  failing field's value: a malformed reset code appeared in VictoriaLogs, and a
+  failing password or email would too. No second-line rule can know such a
+  value. The backend's (main's) code, so compose has it too; not fixed here.
+- **Health checks make traces.** The HTTP layer skips health routes, but
+  `health_check` and `health_ready` carry their own `#[tracing::instrument]`,
+  which, without a parent, start a trace each. The spec's "Health checks do not
+  flood traces" fails wherever the backend runs; kubelet's probes make it worse
+  here. Also main's code.
+- **Grafana 13 updates its bundled plugins at start** from grafana.com
+  (Tempo, Prometheus and the rest), unpinned; under a read-only root the update
+  fails and leaves them unregistered. Here preinstall is off and the logs
+  plugin is installed at compose's version by an init container. Compose's
+  Grafana still updates them.
+- An ungraceful host restart forked the restore at Barman's exact position:
+  `receive-wal --reset` and a backup, as 4.2 found.
+- Traefik's spans stopped for about two minutes while Cilium restarted to leave
+  audit mode, then resumed by themselves.
+
 ### What slice 4 changed for later slices
 
 - Every new pod reaches nothing but DNS until a policy allows it, in both
@@ -802,6 +856,14 @@ those that set none (ArgoCD's Redis password Job). Listed exceptions:
   provisioner itself runs as `restricted` would require; the helpers run as
   root (the directory is root's) with every default capability dropped but
   `DAC_OVERRIDE`, which teardown needs for a pod's own 0700 directories.
+- `observability-logs` is `privileged` (5.2): the log agent reads the node's
+  pod logs through a host path. Its admission policy admits only pods from the
+  DaemonSet controller, the one host path `/var/log/pods` mounted read-only
+  without propagation, no host namespaces, privilege, escalation, init or
+  ephemeral container, a read-only root, every capability dropped, and images
+  by digest. The agent runs as root (the logs are root's, 0640) with no
+  capability, and only parses: redaction is the main collector's, in
+  `restricted` `observability`.
 - Cilium's agent has no memory limit: killed, it stops updating every pod's
   networking and policy. Its operator, Envoy and certificate Job have limits.
 - The control plane (API server, controller manager, scheduler, etcd) has
@@ -856,7 +918,9 @@ Cilium's audit mode before they are enforced. Listed exceptions:
 - DNS for every pod: it reveals no more than a pod can already see.
 - ArgoCD's repo-server reaches any address on 443 (GitHub and the chart
   repositories), and the backend any public address on 443 and 587 (Turnstile,
-  SMTP): their addresses change. Cilium's FQDN policies could narrow these, at
+  SMTP), Alertmanager any public address on 587 (the sandbox's SMTP), and
+  Grafana's plugin init container any public address on 443 (grafana.com):
+  their addresses change. Cilium's FQDN policies could narrow these, at
   the cost of its DNS proxy in every lookup's path; not done.
 - ArgoCD's server takes ingress from anywhere, as its chart's NetworkPolicy
   says (policies add up, so a narrower one can't override it); it is reached
