@@ -108,6 +108,7 @@ cmd_schemas() {
   from_crd "cert-manager/cert-manager/$CERT_MANAGER_VERSION/deploy/crds/cert-manager.io_issuers.yaml"
   from_crd "cert-manager/cert-manager/$CERT_MANAGER_VERSION/deploy/crds/cert-manager.io_certificates.yaml"
   from_crd "cloudnative-pg/plugin-barman-cloud/$BARMAN_PLUGIN_VERSION/config/crd/bases/barmancloud.cnpg.io_objectstores.yaml"
+  from_crd "traefik/traefik-helm-chart/v$TRAEFIK_CHART_VERSION/traefik/crds/traefik.io_middlewares.yaml"
 }
 
 case ${1:-check} in
