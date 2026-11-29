@@ -253,7 +253,7 @@ spec:
         - podSelector:
             matchLabels: { app.kubernetes.io/name: victoriametrics }
       ports: [{ port: 8428, protocol: TCP }]
-    # The logs datasource plugin, from grafana.com at start.
+    # The logs datasource plugin, from grafana.com (its init container).
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0

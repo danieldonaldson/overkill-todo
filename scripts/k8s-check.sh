@@ -70,6 +70,9 @@ cmd_check() {
   while read -r image; do
     grep -qF "image: $image" compose.yaml || fail "deploy/observability runs $image, which compose.yaml doesn't"
   done < <(yq '.images[] | .name + ":" + .newTag + "@" + .digest' deploy/observability/kustomization.yaml)
+  local plugin
+  plugin=$(yq 'select(.kind == "Deployment") | .spec.template.spec.initContainers[0].args | .[2] + "@" + .[3]' deploy/observability/k8s/grafana.yaml)
+  grep -qF "GF_PLUGINS_PREINSTALL_SYNC: $plugin" compose.yaml || fail "Grafana's plugin $plugin differs from compose.yaml's"
   ((failed == 0)) || exit 1
   echo "k8s-check: every manifest renders and matches its schema"
 }

@@ -29,6 +29,22 @@ spec:
         runAsUser: 472
         runAsGroup: 472
         seccompProfile: { type: RuntimeDefault }
+      initContainers:
+        # The logs datasource, at compose's version, from grafana.com (its egress,
+        # network-policies.yaml) onto the data volume.
+        - name: plugins
+          image: grafana/grafana
+          command: [grafana, cli, --pluginsDir, /var/lib/grafana/plugins]
+          args: [plugins, install, victoriametrics-logs-datasource, 0.33.1]
+          resources:
+            limits: { memory: 128Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/grafana }
+            - { name: tmp, mountPath: /tmp }
       containers:
         - name: grafana
           image: grafana/grafana
@@ -41,8 +57,10 @@ spec:
             - { name: GF_SERVER_ROOT_URL, value: 'http://localhost:3000' }
             - { name: GF_ANALYTICS_REPORTING_ENABLED, value: 'false' }
             - { name: GF_ANALYTICS_CHECK_FOR_UPDATES, value: 'false' }
-            # Fetched from grafana.com at start, as in compose (its egress, policies).
-            - { name: GF_PLUGINS_PREINSTALL_SYNC, value: victoriametrics-logs-datasource@0.33.1 }
+            # No plugins fetched at start. Grafana 13 otherwise replaces its own
+            # bundled datasources (Tempo, Prometheus) with whatever grafana.com
+            # has, which a read-only root refuses, leaving them unregistered.
+            - { name: GF_PLUGINS_PREINSTALL_DISABLED, value: 'true' }
           ports:
             - { name: http, containerPort: 3000 }
           readinessProbe:
