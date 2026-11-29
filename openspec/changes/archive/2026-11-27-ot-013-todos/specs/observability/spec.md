@@ -75,6 +75,40 @@ browser (no cookies, no browser storage) for browser reports.
 - **WHEN** adding, renaming or showing a todo fails with a script error
 - **THEN** no browser report contains the list name or the todo title
 
+### Requirement: Panel loading is measured
+For the same sampled page loads, the site SHALL measure, for each interactive
+panel and form, the time from the start of the navigation that showed it (the
+start of the page load for a full page load, the start of the navigation for an
+in-site navigation) to the moment it became interactive and the moment it was
+ready (showing its content, its empty state, or its error state). The operator
+SHALL be able to see the 75th percentile of each, per panel, kind of navigation
+and device class. A panel that stays on screen across in-site navigation SHALL be
+measured only when it first appears.
+
+#### Scenario: Home after a full page load
+- **WHEN** a Member opens the dashboard Home page with a full page load
+- **THEN** the Lists panel's times to interactive and to ready are reported for `/dashboard` for a full page load
+
+#### Scenario: Settings after an in-site navigation
+- **WHEN** a Member moves from Home to Settings using the dashboard navigation
+- **THEN** the Settings panel's times to interactive and to ready are reported for an in-site navigation, measured from the click
+
+#### Scenario: The dashboard header across navigation
+- **WHEN** a Member moves between dashboard pages
+- **THEN** the header's loading is reported only for the first full page load, not again for each navigation
+
+#### Scenario: Panel that fails to load its data
+- **WHEN** the Admin panel's user list request fails and the panel shows its error state
+- **THEN** the panel's time to ready is reported at the moment the error state is shown
+
+#### Scenario: Leaving before a panel is ready
+- **WHEN** a Member leaves Settings before its panel has shown its content
+- **THEN** no ready time is reported for it, and no error results
+
+#### Scenario: Unknown panel name
+- **WHEN** a report names a panel that is not one of the site's panels
+- **THEN** it is recorded under the panel `other`
+
 ## ADDED Requirements
 
 ### Requirement: List pages are measured as one page

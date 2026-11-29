@@ -1,8 +1,9 @@
 ---
 import DashboardLayout from '../../layouts/DashboardLayout.astro'
-import HomePanel from '../../components/dashboard/HomePanel.svelte'
+import ListsPanel from '../../components/dashboard/ListsPanel.svelte'
 ---
 
-<DashboardLayout title="Dashboard | Overkill Todo">
-  <HomePanel client:load />
+<!-- The home page is the lists overview (OT-013 D14). -->
+<DashboardLayout title="Lists | Overkill Todo">
+  <ListsPanel client:load />
 </DashboardLayout>

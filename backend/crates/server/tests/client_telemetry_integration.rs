@@ -823,7 +823,7 @@ async fn unknown_navigation_kinds_transitions_outcomes_and_stages_get_a_400(pool
         json!({ "type": "navigation", "nav_type": "reload", "view_transition": "ran", "outcome": "completed" }),
         json!({ "type": "navigation", "nav_type": "soft", "view_transition": "animated", "outcome": "completed" }),
         json!({ "type": "navigation", "nav_type": "soft", "view_transition": "ran", "outcome": "failed" }),
-        json!({ "type": "island", "name": "HomePanel", "stage": "hydrated", "nav_type": "hard", "ms": 1.0 }),
+        json!({ "type": "island", "name": "ListsPanel", "stage": "hydrated", "nav_type": "hard", "ms": 1.0 }),
     ] {
         let (status, _) = h
             .post_json(&batch("/dashboard", std::slice::from_ref(&event)), &[])

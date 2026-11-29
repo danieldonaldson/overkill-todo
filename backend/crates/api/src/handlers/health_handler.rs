@@ -15,7 +15,6 @@ use super::super::state::ReadinessCheck;
         (status = 200, description = "Service is running", body = Value)
     )
 )]
-#[tracing::instrument(name = "health_check", skip_all)]
 pub async fn health_check() -> Json<Value> {
     // Intentionally omits the build version: this endpoint is unauthenticated, so
     // disclosing the exact version only helps an attacker fingerprint the build
@@ -36,7 +35,6 @@ pub async fn health_check() -> Json<Value> {
         (status = 503, description = "Service is not ready", body = Value)
     )
 )]
-#[tracing::instrument(name = "health_ready", skip_all)]
 pub async fn health_ready(State(db): State<Arc<dyn ReadinessCheck>>) -> (StatusCode, Json<Value>) {
     match db.ping().await {
         Ok(()) => (

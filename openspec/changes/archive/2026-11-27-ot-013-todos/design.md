@@ -260,10 +260,15 @@ confirmed state, so undoing a failed save is removing it from the queue.
 - **Counts:** a loaded list's open count comes from its todos with the queue
   applied, unless `GET /lists` answered later and nothing is queued for it;
   other lists use `GET /lists`.
-- **Account check:** cookies are shared by all tabs, so a save is sent only if
-  the account last confirmed in any tab (an ID in `localStorage`) is this tab's.
-  If not, `/auth/me` decides first; the screen doesn't wait. Another account
-  clears the store. A switch while a request is already on its way isn't caught.
+- **Account check:** cookies are shared by all tabs, so another Member may
+  have signed in from a different one. Every save names this tab's account
+  (`X-Account-Id`), and the server refuses one meant for another with 412
+  `account_changed`; the tab then clears the store and reloads as the signed-in
+  account (OT-015). The account last confirmed in any tab (an ID in
+  `localStorage`) still clears an idle stale tab at once, through the `storage`
+  event. (Revised by OT-015 task 2.1: until the server check existed, each save
+  first compared that ID with this tab's and asked `/auth/me` when they
+  differed, which couldn't catch a switch while a request was on its way.)
 - **Session ended:** the client tells the store before it redirects
   (`sessionEnded()` in `lib/api/account-changed.ts`), which drops the queue, so
   leaving for the sign-in page doesn't ask to confirm. The save isn't repeated
@@ -304,6 +309,34 @@ confirmed state, so undoing a failed save is removing it from the queue.
 Alternatives: **TanStack Query** gives caching and rollback snapshots, but a
 snapshot rollback loses later pending edits, and it has no notion of (b) in the
 Hypothesis. **Disabling a row while it saves** is simple, but not optimistic.
+
+**Frozen for the client models (8.1, 2026-11-26).** Reviewed against
+`engine.ts` while modelling it; one change and three accepted behaviours:
+
+- **Changed:** a todo's 404 on deleting it counted as success even when a
+  rename queued after the delete was dropped with it, so that text was lost
+  without a message. It now gets the usual message and "Try again" (regression
+  test in `engine.test.ts`). The panel can't normally submit such a rename, but
+  the engine's API can.
+- **Accepted: loads aren't account-checked**, only saves are. A tab whose
+  account was replaced may briefly show the lists of whoever signed in last in
+  this browser, until its own check resets it. Nothing from before a reset is
+  ever shown.
+- **Accepted: with its list not loaded** (a load answered 404 under another
+  account's cookie), a tab can't tell whether a save changed anything, so it
+  moves no later edit on. The cost is a needless "changed elsewhere" note,
+  never an overwrite.
+- **Accepted: list renames rebase without the "changed" check** that todo
+  saves have. A list's version moves only with its name, so a success at
+  n + 1 for the name asked for is that change.
+- **Accepted: a refresh landing while edits are queued** (possible only
+  behind a save to another list) moves the confirmed todo past a queued edit's
+  version. If that edit then finds its state already stored (another tab did
+  the same), the tab can't tell it made the new version, so later edits of the
+  todo, queued before the refresh or made after it on the version the queued
+  edit shows, stay behind and get a needless "changed elsewhere" note. Never an
+  overwrite. Preferring the newer confirmed version would let a refresh move a
+  queued edit, which (b) in the Hypothesis rules out.
 
 ### D8. List addresses (web, web image)
 
@@ -487,6 +520,61 @@ The existing route-guard walk covers the Visitor case for future routes.
     number of samples) as the gate for the queue models, with Apalache at 5 steps
     as a fast bounded check; each broken variant must fail the simulation within
     its sample count. To be decided in 8.1, with the model kept small.
+- **Client models (slice 8, 2026-11-26).** Bounds and runtimes are written at
+  the top of each model; measured on the developer machine, `quint run` with
+  the Rust backend.
+  - `list_queue.qnt`: two tabs, one list, todo IDs 1 to 5 with a limit of 3,
+    two additions, names 0 to 3 (3 answers 400), queues of 3, 8 requests,
+    5 loads, 2 sign-ins (accounts 1, 2 and signed out), and saves to another
+    list. Six initial states, three of them with tab 1 behind a change tab 2
+    made. Sends are not steps: the engine sends when a save is queued or the
+    previous one answered, and the model does the same. Otherwise a load could
+    land between "queued" and "sent", which the engine can't do. Fourteen
+    invariants over 100,000 traces of 30 steps: about 40 s. Eleven broken
+    variants, each failing within seconds.
+  - `list_loads.qnt`: one tab, two lists and the overview, four additions,
+    8 requests, 7 loads, 3 changes by other tabs. Four invariants over 100,000
+    traces in about 10 s. Two broken variants.
+  - **Apalache: none.** The models' queues and answers are lists, and Apalache
+    refuses a list whose length isn't constant (`Len(...)`). Rewriting them
+    into fixed arrays would move them away from the engine they are replayed
+    against, so random simulation is their only gate.
+  - **Simulation draws only valid parameters.** Drawing tab, todo, request and
+    load numbers at random left almost every step disabled near the bounds,
+    which made simulation a hundred times slower (35 against 3,000 traces a
+    second).
+  - **A refetch can only advance queued edits behind a save to another
+    list.** With sends eager, any queued edit of a list means a save to it is
+    in flight, so its load is dropped. Hence the saves to another list.
+  - **Not a variant: the 4.4 bug** (a success that asked for what n held moving
+    later edits to n + 1). Under eager sends it needs a load accepted behind a
+    save to another list and a particular interleaving after it, and random
+    simulation didn't reach it in 1.5 million traces. Its regression test in
+    `engine.test.ts` stays its check.
+  - **Replay (8.4):** `client-model.replay.ts` runs `list_queue`'s traces
+    (300 random, three witnesses for each rare outcome, one for a success at
+    n + 1 that changed nothing) through two `ListsEngine`s on one
+    `MemoryListsServer`. Every save and load is held until the trace applies or
+    reads it, then answered, failed or timed out. Every step compares the calls
+    made (arguments, outcome) and each tab's todos, row, queue, open rename and
+    messages. On its first run it found a model bug: a list deleted with a save
+    to another list queued behind kept that save. Timeouts are the rejection
+    the engine's timer makes; a fake-clock test checks the timer.
+    Shown to catch the engine with the reload after a move mismatch removed,
+    and with the "changed" check before a rebase removed; the second needs the
+    n + 1 witness.
+  - **Not replayed: `list_loads.qnt`.** Its counters, reloads and recovery
+    reach the engine only through the stale loads and recoveries of
+    `list_queue`'s traces (one list, no overview).
+  - **Draining (8.5):** the two-tab random test ("drains both queues and
+    converges for every seed") fails when a queue doesn't empty. 10,000 seeds
+    in 30 s (2026-11-27); `just test-web` runs 200.
+  - **In the gate (8.6, 2026-11-27):** `just models` runs its jobs together, so
+    there `list_queue`'s invariants take about 5 minutes, `list_loads`' about
+    1, and the witness for a success at n + 1 that changed nothing about 5.
+    They no longer bound the run's length alone. `just ci` green; a first run
+    failed one e2e flow (a new list's address not replaced within 5 s) while
+    the machine's load was above 20; it passed alone and in the full run.
 - **Coverage gate:** `docs/formal-coverage.yaml` is keyed by capability,
   requirement and scenario, plus P-35. `just formal-coverage` reads the spec
   deltas while the change is active and `openspec/specs/` once it is archived.
@@ -497,11 +585,39 @@ The existing route-guard walk covers the Visitor case for future routes.
     functions carry `#[kani::proof]`, and Quint invariants and broken variants are
     invoked by `scripts/models.sh`.
   - An entry may be `pending: <task>` while that task is unticked. A pending entry
-    for a ticked task, or any once the feature is done (`--final`, then the default
-    from task 9.1), fails.
+    for a ticked task, or any once the feature is done (`--final`, the default
+    from task 10.1; `--allow-pending` opts back in for a feature being built),
+    fails.
 - **Not formalized:** rendering, layout, CSS, SQL text, HTTP wiring, telemetry
   content filtering and third-party behaviour. Their requirements state their
   tests and why a proof or model does not apply.
+
+### D14. The dashboard home page is the lists overview (web)
+
+`/dashboard` shows the Member's lists with no list open, the view
+`/dashboard/lists` showed. `HomePanel`, a template placeholder, is removed.
+Account stats can go above the lists later.
+
+- `pages/dashboard/index.astro` renders `ListsPanel`, which treats `/dashboard`
+  as the overview: a new list replaces the address with `/dashboard/lists/<id>`
+  (D3), and deleting the open list or "Back to your lists" goes to `/dashboard`.
+- `pages/dashboard/lists/index.astro` is removed, with no redirect: there is
+  no production, so no link or bookmark to `/dashboard/lists` exists.
+  `/dashboard/lists` gets what any unknown address gets.
+- Navigation: no Home entry. Lists links to `/dashboard` and is marked there and
+  under `/dashboard/lists/`. In the specs, "Home" still means the page at
+  `/dashboard`.
+- Telemetry: the overview keeps the page template `/dashboard`, and its panel
+  is measured as `ListsPanel`. `HomePanel` leaves the island allowlist. There is
+  no production yet, so no old page still sends it.
+- **Rejected: redirect `/dashboard` to `/dashboard/lists`.** A static page can
+  only redirect after loading, which shows a flash, and stats need `/dashboard`
+  later anyway.
+- **Rejected: redirect `/dashboard/lists` to `/dashboard`.** Built in 9.1 as
+  a 302 in the Caddyfile and the Vite plugin, then removed: with no
+  production, nothing links to the old address.
+- **Rejected: keep Home with a summary of lists.** That's two views of the same
+  lists, and a summary is the stats work.
 
 ## Risks / Trade-offs
 
@@ -595,10 +711,11 @@ Members' lists reappear when the release returns. Accounts purged meanwhile are
 cleaned up by D10's sweep. Until then the rolled-back release also leaves lists
 out of exports, so a long rollback needs a manual answer to export requests.
 
-**First deploy (slice 1):** boot applies the migration, then `just smoke <url>`,
-then create a list by address (`/dashboard/lists`), add and tick a todo, and
-check the export. Confirm Cloudflare Web Analytics is off: it would inject a
-second page-view beacon that D9's rewrite does not cover.
+**First deploy:** the checks every slice noted are gathered in
+`deploy/compose/README.md` (First deploy, "Lists (OT-013)"): backend before web,
+the migration at boot, `log_error_verbosity`, Cloudflare Web Analytics off (D9),
+`just smoke <url>`, then every list action by hand from `/dashboard` (D14),
+including a phone, the export and a forced failed save.
 
 ## Open Questions
 

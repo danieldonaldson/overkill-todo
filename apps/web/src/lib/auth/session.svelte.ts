@@ -27,7 +27,6 @@ import {
   ACCOUNT_KEY,
   clearSessionUser,
   confirmSessionUser,
-  getConfirmedAccount,
   getSessionUser,
   isSessionUserConfirmed,
   setSessionUser,
@@ -210,35 +209,16 @@ export const session = {
   },
 }
 
-/**
- * Before a list save (OT-013 design D7): the cookies are shared by all tabs, so
- * another Member may have signed in from a different one. Saves wait for the
- * answer in the background; the screen never does. Throws if the save must not
- * be sent, with the lists already cleared when the account is another one.
- */
-async function ensureSameAccount(): Promise<void> {
-  const before = state.user?.id
-  const confirmed = getConfirmedAccount()
-  if (signedOut || leaving) throw new SessionEndedError('Signed out')
-  if (confirmed === undefined || (before && confirmed === before)) return
-  check = runCheck()
-  await check
-  if (signedOut || leaving) throw new SessionEndedError('Signed out')
-  if (!state.user || state.status !== 'confirmed') throw new TypeError('Account not confirmed')
-  if (before && state.user.id !== before) {
-    leaveAccount()
-    throw new SessionEndedError('Another account')
-  }
-}
-
-lists.guardSaves(ensureSameAccount)
+// A save for another account is refused by the server (OT-015: the client
+// names the account in `X-Account-Id`), which calls this.
 onAccountChanged(leaveAccount)
 // Nothing can be saved any more: drop the queue first, so leaving for the
 // sign-in page doesn't ask to confirm (OT-013 design D7).
 onSessionEnded(() => lists.reset())
 
 if (typeof window !== 'undefined') {
-  // Another tab confirmed a different account: drop this one's lists at once.
+  // Another tab confirmed a different account: drop this one's lists at once,
+  // before anything is typed into an idle stale tab (OT-015 design D7).
   window.addEventListener('storage', (event) => {
     if (event.key !== ACCOUNT_KEY || !event.newValue || signedOut) return
     if (state.user && event.newValue !== state.user.id) void session.retry()

@@ -10,6 +10,10 @@ at its first real feature instead of at login.
 - **Auth:** email + password (Argon2id), email verification, password reset,
   Google OAuth, Turnstile, HMAC-SHA-512 JWT + rotating refresh tokens, CSRF, roles,
   admin user list, account export and scheduled deletion
+- **Lists:** a Member's todo lists on the dashboard, with optimistic edits that
+  never overwrite another tab, drag and keyboard reordering, phones and
+  1,000-todo lists, export and erasure; their concurrency rules are modelled in
+  Quint and replayed against the code (`backend/ARCHITECTURE.md`, Lists and todos)
 - **Tests:** unit (mockall, proptest), integration (`#[sqlx::test]`), Vitest
   browser-mode components, Playwright e2e (mocked API), real-stack e2e, smoke
 - **Ops:** Docker images, Compose for local and single-host production,
@@ -132,6 +136,7 @@ admin routes. A run fails on any of these:
 - valid input refused;
 - a protected route that serves a caller without credentials, or a missing
   CSRF header that doesn't get 403;
+- a change sent with another account's `X-Account-Id` that doesn't get 412;
 - an error body that isn't the standard shape or carries internal text.
 
 - **Reproducing:** a run prints its seed. `just fuzz-api <seed> <examples>`

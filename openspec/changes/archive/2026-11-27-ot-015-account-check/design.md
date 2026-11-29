@@ -100,7 +100,8 @@ client also calls one handler, set by the session store. It clears the lists and
 the tab's cached account, leaves a one-time note in `sessionStorage`, and reloads
 the page. The dashboard header shows the note as a toast after the reload, so
 there is one message however many changes were refused. OT-013's check before a
-list save ends the same way when it finds another account.
+list save ended the same way when it found another account, until task 2.1
+removed it (D7).
 
 The reload is what removes everything: the Admin table, Security activity, typed
 passwords and drafts are in panels' own state. If `/auth/me` then fails, the page
@@ -115,6 +116,11 @@ The `localStorage` marker also clears an idle stale tab promptly, through the
 `storage` event. Only its wait before each save (`ensureSameAccount`) is removed,
 in the final group, once the server check is deployed.
 
+**Done (2.1):** removed before any deploy. There is no production, so the server
+check and the removal first ship together, and no old server can ignore the
+header while the web release relies on it. The rollback risk below applies only
+once both are deployed and the server alone is rolled back past OT-015.
+
 ## Risks / Trade-offs
 
 - [The tab's cached account is itself wrong, e.g. B signs in in the same tab and
@@ -123,10 +129,12 @@ in the final group, once the server check is deployed.
   tests a change right after signing in.
 - [A bug makes the client send a stale ID and blocks every change] → a counter of
   412 `account_changed` by route template, and an alert on a sustained rate.
-- [Old servers ignore the header] → during a rollback the OT-013 check still
-  covers lists.
+- [Old servers ignore the header] → no release before OT-015 was ever deployed,
+  so none can be rolled back to. Later, roll the server back past OT-015 only
+  together with the web: since 2.1 removed OT-013's check, nothing in the client
+  stops a stale tab's save.
 
 ## Migration Plan
 
 No schema change. Server first (it accepts requests without the header), then
-web. Roll back either one alone.
+web. Roll back the web alone; roll the server back only with the web (Risks).

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { seedSession } from './helpers/session'
+import { mockNoLists } from './helpers/lists'
 
 const TEST_USER = {
   id: 'test-user',
@@ -17,6 +18,7 @@ const TEST_USER = {
 // end-to-end in the browser, which previously had no E2E coverage.
 test.describe('silent token refresh', () => {
   test('a 401 is recovered by one silent refresh + retry, no redirect', async ({ page }) => {
+    await mockNoLists(page)
     await seedSession(page)
     let refreshCount = 0
     await page.route('**/api/v1/auth/refresh', async (route) => {
@@ -41,7 +43,7 @@ test.describe('silent token refresh', () => {
     await page.goto('/dashboard')
 
     // The protected shell still renders — the 401 was recovered transparently.
-    await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Lists', exact: true })).toBeVisible()
 
     // The original request is retried after exactly one silent refresh.
     await expect.poll(() => meCount).toBe(2)
@@ -54,6 +56,7 @@ test.describe('silent token refresh', () => {
   test('a failed refresh after a 401 redirects to the login page', async ({ page }) => {
     // With a hint, so the redirect comes from the failed refresh, not the
     // dashboard's no-hint check.
+    await mockNoLists(page)
     await seedSession(page)
     // The refresh cookie is also dead → refresh fails, session is truly expired.
     await page.route('**/api/v1/auth/refresh', async (route) => {
@@ -74,6 +77,7 @@ test.describe('silent token refresh', () => {
   }) => {
     // A returning visitor whose access token expired: the stored expiry is in
     // the past, the refresh cookie (not visible here) is still good.
+    await mockNoLists(page)
     await seedSession(page, { expiry: Math.floor(Date.now() / 1000) - 60 })
 
     const calls: string[] = []
@@ -90,7 +94,7 @@ test.describe('silent token refresh', () => {
 
     await page.goto('/dashboard')
 
-    await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Lists', exact: true })).toBeVisible()
     await page.waitForLoadState('networkidle')
     // Refresh first, then one /auth/me: two requests, never a 401.
     expect(calls).toEqual(['refresh', 'me'])

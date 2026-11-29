@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ApiErrorException, SessionEndedError } from '../api/errors'
 import { ListsEngine, type ListsApi, type Notice, type TodoView } from './engine'
 import type { ListDetail } from '../types'
@@ -213,6 +213,45 @@ describe('lists engine', () => {
     expect(todos.map((todo) => todo.title)).toEqual(['saved once'])
     expect(notices).toHaveLength(1)
     expect(engine.snapshot().queueLength).toBe(0)
+  })
+
+  // The model replay (client-model.replay.ts) injects timeouts as the timer's
+  // rejection; this checks the timer itself, on a fake clock.
+  it('gives up on an unanswered save after 15 seconds, twice, with the same version', async () => {
+    const server = new MemoryListsServer()
+    const listId = server.seededList('Work', ['one'])
+    const [todo] = server.getList(listId).todos
+    const notices: string[] = []
+    const sent: number[] = []
+    const engine = new ListsEngine({
+      api: {
+        ...serverApi(server),
+        markTodo: (_list, _todo, version) => {
+          sent.push(version)
+          return new Promise(() => {})
+        },
+      },
+      newKey: keys(),
+      onNotice: (notice) => notices.push(notice.text),
+    })
+    await engine.loadLists()
+    await engine.loadList(listId)
+    vi.useFakeTimers()
+    try {
+      engine.markTodo(listId, todoView(todo.id), true)
+      await vi.advanceTimersByTimeAsync(14_999)
+      expect(sent).toEqual([1])
+      await vi.advanceTimersByTimeAsync(1)
+      expect(sent).toEqual([1, 1])
+      expect(notices).toEqual([])
+      await vi.advanceTimersByTimeAsync(15_000)
+      expect(engine.snapshot().queueLength).toBe(0)
+      expect(engine.snapshot().details[listId].todos[0].done).toBe(false)
+      expect(notices).toHaveLength(1)
+      expect(notices[0]).toContain("Couldn't save")
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('rebases later queued edits only from n to n + 1', async () => {
@@ -440,6 +479,35 @@ describe('lists engine', () => {
     await settle(engine)
     expect(notices).toEqual([])
     expect(engine.snapshot().details[listId].todos).toHaveLength(0)
+  })
+
+  // Found by models/list_queue.qnt (task 8.2): a rename submitted from a form
+  // opened before the delete was dropped with it, without a message.
+  it('offers again a rename dropped with a delete that found the todo gone', async () => {
+    const server = new MemoryListsServer()
+    const listId = server.seededList('Work', ['one'])
+    const [todo] = server.getList(listId).todos
+    const notices: { text: string; restore?: { action: string; text: string }[] }[] = []
+    const engine = new ListsEngine({
+      api: serverApi(server),
+      newKey: keys(),
+      timeoutMs: Number.POSITIVE_INFINITY,
+      onNotice: (notice) => notices.push(notice),
+    })
+    await engine.loadLists()
+    await engine.loadList(listId)
+
+    const draft = engine.startTodoRename(listId, todoView(todo.id))
+    server.removeTodo(listId, todo.id)
+    engine.deleteTodo(listId, todoView(todo.id))
+    engine.submitRename(draft, 'mine')
+    await settle(engine)
+
+    expect(engine.snapshot().details[listId].todos).toHaveLength(0)
+    expect(notices).toHaveLength(1)
+    expect(notices[0].restore).toEqual([
+      { target: 'todo', action: 'rename', listId, todoId: todo.id, text: 'mine' },
+    ])
   })
 
   it('restores a todo whose delete failed', async () => {

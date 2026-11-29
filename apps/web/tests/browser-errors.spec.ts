@@ -299,9 +299,9 @@ test.describe('crashing panels are contained and reported', () => {
     await expect(failure(page).getByRole('button', { name: 'Try again' })).toBeVisible()
     await expect(page.getByRole('navigation', { name: /dashboard/i })).toBeVisible()
 
-    await page.getByRole('link', { name: 'Home' }).click()
+    await page.getByRole('link', { name: 'Lists', exact: true }).click()
     await expect(page).toHaveURL('/dashboard')
-    await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Lists', exact: true })).toBeVisible()
     await expect(failure(page)).toHaveCount(0)
 
     await hide(page)
@@ -352,8 +352,8 @@ test.describe('crashing panels are contained and reported', () => {
     await page.goto('/dashboard/settings')
     await failure(page).getByRole('button', { name: 'Try again' }).click()
     await expect(failure(page)).toBeVisible()
-    await page.getByRole('link', { name: 'Home' }).click()
-    await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible()
+    await page.getByRole('link', { name: 'Lists', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Lists', exact: true })).toBeVisible()
     await hide(page)
     // Both failures, as one event with a count.
     await expect
@@ -368,7 +368,7 @@ test.describe('crashing panels are contained and reported', () => {
     await page.goto('/dashboard')
     await expect(failure(page)).toBeVisible()
     await expect(page.getByRole('navigation', { name: /dashboard/i })).toHaveCount(0)
-    await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Lists', exact: true })).toBeVisible()
     await hide(page)
     await expect.poll(() => events().map((e) => e.island)).toEqual(['DashboardHeader'])
   })
@@ -488,15 +488,20 @@ test.describe('page loads', () => {
   }) => {
     const { pageLoads } = await setup(page, { signedIn: true })
     await page.goto('/dashboard')
-    await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Lists', exact: true })).toBeVisible()
     // Before the router is ready a click is a full load: a new document.
     await ready(page)
     await page.getByRole('link', { name: 'Settings' }).click()
     await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
     await hide(page)
 
+    // One flush groups events by page, so compare without order.
     await expect
-      .poll(() => pageLoads().map(([p]) => p))
+      .poll(() =>
+        pageLoads()
+          .map(([p]) => p)
+          .sort()
+      )
       .toEqual(['/dashboard', '/dashboard/settings'])
     expect(new Set(pageLoads().map(([, id]) => id)).size).toBe(1)
   })

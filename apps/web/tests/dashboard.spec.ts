@@ -1,8 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
 import { seedSession, TEST_USER } from './helpers/session'
+import { mockNoLists } from './helpers/lists'
 
 test.describe('dashboard static shells', () => {
   test.beforeEach(async ({ page }) => {
+    await mockNoLists(page)
     await seedSession(page)
     await page.route('**/api/v1/auth/me', async (route) => {
       await route.fulfill({
@@ -22,7 +24,7 @@ test.describe('dashboard static shells', () => {
   test('dashboard route serves protected shell', async ({ page }) => {
     await page.goto('/dashboard')
 
-    await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Lists', exact: true })).toBeVisible()
     await expect(page.getByRole('navigation', { name: /dashboard/i })).toBeVisible()
   })
 
@@ -59,7 +61,7 @@ test.describe('dashboard static shells', () => {
   // The header's background check fetches the user once and the panels read
   // it from the session store: one /auth/me per page load, not one per island.
   for (const { path, heading, role } of [
-    { path: '/dashboard', heading: 'Home', role: 'user' },
+    { path: '/dashboard', heading: 'Lists', role: 'user' },
     { path: '/dashboard/settings', heading: 'Settings', role: 'user' },
     { path: '/dashboard/admin', heading: 'Admin', role: 'admin' },
   ]) {
@@ -127,6 +129,7 @@ test.describe('instant dashboard', () => {
     // A cached user /auth/me never confirmed in this tab, as after a cache
     // written by an older build: the reload must still check, in the background.
     const user = { ...TEST_USER, role: 'user' }
+    await mockNoLists(page)
     await seedSession(page, { cachedUser: user })
     await watchForLoadingText(page)
 
@@ -152,6 +155,7 @@ test.describe('instant dashboard', () => {
   test('reloading the dashboard makes no /auth/me call while the confirming token is valid', async ({
     page,
   }) => {
+    await mockNoLists(page)
     await seedSession(page)
     let meCount = 0
     await page.route('**/api/v1/auth/me', async (route) => {
@@ -167,7 +171,7 @@ test.describe('instant dashboard', () => {
     await page.reload()
     await expect(page.getByRole('main').getByText(TEST_USER.email)).toBeVisible()
     await page.goto('/dashboard')
-    await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Lists', exact: true })).toBeVisible()
     await page.waitForLoadState('networkidle')
     expect(meCount, 'reloads trust the confirmed cache').toBe(1)
   })
@@ -175,6 +179,7 @@ test.describe('instant dashboard', () => {
   test('reloading after the confirming token expired checks the account again', async ({
     page,
   }) => {
+    await mockNoLists(page)
     await seedSession(page)
     let meCount = 0
     await page.route('**/api/v1/auth/me', async (route) => {
@@ -183,7 +188,7 @@ test.describe('instant dashboard', () => {
     })
 
     await page.goto('/dashboard')
-    await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Lists', exact: true })).toBeVisible()
     await page.waitForLoadState('networkidle')
     expect(meCount).toBe(1)
 
@@ -196,7 +201,7 @@ test.describe('instant dashboard', () => {
       )
     )
     await page.reload()
-    await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Lists', exact: true })).toBeVisible()
     await page.waitForLoadState('networkidle')
     expect(meCount).toBe(2)
   })
@@ -204,7 +209,9 @@ test.describe('instant dashboard', () => {
   test('moving Home → Settings → Home keeps the header, updates aria-current, and checks the account once', async ({
     page,
   }) => {
+    await mockNoLists(page)
     await seedSession(page)
+    await watchForLoadingText(page)
     let meCount = 0
     await page.route('**/api/v1/auth/me', async (route) => {
       meCount += 1
@@ -212,7 +219,7 @@ test.describe('instant dashboard', () => {
     })
 
     await page.goto('/dashboard')
-    await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Lists', exact: true })).toBeVisible()
 
     const header = await page.evaluateHandle(() => {
       const el = document.querySelector('header') as HTMLElement & { __e2eTag?: string }
@@ -226,7 +233,8 @@ test.describe('instant dashboard', () => {
       )
 
     const nav = page.getByRole('navigation', { name: /dashboard/i })
-    const homeLink = nav.getByRole('link', { name: 'Home', exact: true })
+    // Home is the lists overview, so its entry is Lists (OT-013 D14).
+    const homeLink = nav.getByRole('link', { name: 'Lists', exact: true })
     const settingsLink = nav.getByRole('link', { name: 'Settings', exact: true })
 
     await settingsLink.click()
@@ -238,18 +246,32 @@ test.describe('instant dashboard', () => {
 
     await homeLink.click()
     await expect(page).toHaveURL('/dashboard')
-    await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Lists', exact: true })).toBeVisible()
     await expect(homeLink).toHaveAttribute('aria-current', 'page')
     await expect(settingsLink).not.toHaveAttribute('aria-current', 'page')
     expect(await sameHeader(), 'header survives Settings → Home').toBe(true)
 
+    // Back and forward move between the same two pages, header kept.
+    await page.goBack()
+    await expect(page).toHaveURL('/dashboard/settings')
+    await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
+    await expect(settingsLink).toHaveAttribute('aria-current', 'page')
+    expect(await sameHeader(), 'header survives back').toBe(true)
+    await page.goForward()
+    await expect(page).toHaveURL('/dashboard')
+    await expect(page.getByRole('heading', { name: 'Lists', exact: true })).toBeVisible()
+    await expect(homeLink).toHaveAttribute('aria-current', 'page')
+    expect(await sameHeader(), 'header survives forward').toBe(true)
+
     await page.waitForLoadState('networkidle')
     expect(meCount).toBe(1)
+    expect(await sawLoading(page), 'no full-screen "Loading..." during the moves').toBe(false)
   })
 
   test('the site root opens the dashboard for a signed-in browser, never showing sign-in', async ({
     page,
   }) => {
+    await mockNoLists(page)
     await seedSession(page, { cachedUser: TEST_USER })
     await page.route('**/api/v1/auth/me', (route) => route.fulfill({ json: TEST_USER }))
     // Records, in sessionStorage so it survives navigations, whether any
@@ -261,7 +283,7 @@ test.describe('instant dashboard', () => {
     await page.goto('/')
 
     await expect(page).toHaveURL(/\/dashboard\/?$/)
-    await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Lists', exact: true })).toBeVisible()
     expect(await page.evaluate(() => sessionStorage.getItem('__sawLogin'))).toBeNull()
   })
 

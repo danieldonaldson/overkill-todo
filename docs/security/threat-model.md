@@ -241,15 +241,28 @@ appears in a response.
 ### P-35: Lists and todos are private to their Member, and staff reach them exactly like a Member
 
 - Attackers: A1, A3, A5, A6
-- Strength: tested
+- Strength: modelled, tested
 - Checks:
+  - `models/list_writes.qnt::writesStayWithTheirMember`
+  - `models/list_writes.qnt::findListStaysWithItsMember`
+  - `backend/crates/persistence-postgres/tests/model_conformance.rs::list_writes_follow_the_model`
+  - `just models`
   - `backend/crates/server/tests/lists_security_integration.rs::another_members_ids_answer_exactly_like_unknown_ids`
   - `backend/crates/server/tests/lists_security_integration.rs::staff_get_the_same_404_and_never_see_another_accounts_lists`
   - `backend/crates/server/tests/lists_security_integration.rs::a_foreign_neighbour_answers_exactly_like_an_unknown_one`
   - `backend/crates/server/tests/lists_security_integration.rs::visitors_and_unverified_members_are_refused`
   - `backend/crates/server/tests/lists_security_integration.rs::a_missing_csrf_token_refuses_every_change`
   - `backend/crates/server/tests/lists_integration.rs::unknown_and_foreign_ids_share_the_404_codes`
-- Gap: Tested at the HTTP boundary with real Postgres; the eventual sharing model must revisit it, since access will no longer be ownership-only.
+- Gap: The sessions, roles and CSRF guards are tested at the HTTP boundary with real Postgres, not modelled. The eventual sharing model must revisit this property, since access will no longer be ownership-only.
+
+**Modelled** (Quint, `just models`; OT-013 design D13): two Members' lists and
+todos written by two concurrent requests (send, begin, commit) through the list
+repository, with any IDs, versions, keys and neighbours a client might send,
+plus the purge, its sweep and `find_list`'s two reads. Bounds: `MAX_LISTS = 2` of 4 list
+IDs and `MAX_TODOS = 3` of 5 todo IDs, by random simulation (100,000 traces of 30
+steps) and Apalache at 3 steps. The broken modules `no_owner_check`,
+`no_todo_list_check` and `no_neighbour_scope` must each fail. Traces replay
+through the real repositories, one connection per writer.
 
 ### P-36: A change made for one account is never applied to another account signed in meanwhile
 

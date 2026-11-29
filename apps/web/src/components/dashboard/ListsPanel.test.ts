@@ -103,7 +103,7 @@ beforeEach(async () => {
 })
 
 afterEach(() => {
-  setPath('/dashboard/lists')
+  setPath('/dashboard')
 })
 
 describe('ListsPanel', () => {
@@ -151,7 +151,7 @@ describe('ListsPanel', () => {
   })
 
   it('creates a list and replaces the address without reloading', async () => {
-    setPath('/dashboard/lists')
+    setPath('/dashboard')
     vi.mocked(api.lists.list).mockResolvedValue([])
     vi.mocked(api.lists.create).mockResolvedValue(list({ name: 'Groceries' }))
     vi.mocked(api.lists.get).mockResolvedValue(detail([], list({ name: 'Groceries' })))
@@ -266,6 +266,10 @@ describe('ListsPanel', () => {
     const screen = await render(ListsPanel)
     await expect.element(screen.getByText('List not found')).toBeInTheDocument()
     expect(api.lists.get).not.toHaveBeenCalled()
+    // The overview is the dashboard home page (D14).
+    await expect
+      .element(screen.getByRole('link', { name: 'Back to your lists' }))
+      .toHaveAttribute('href', '/dashboard')
   })
 
   it('shows list not found when the server says 404', async () => {
@@ -311,7 +315,7 @@ describe('ListsPanel', () => {
   })
 
   it('never says there are no lists before the server has answered', async () => {
-    setPath('/dashboard/lists')
+    setPath('/dashboard')
     const answer = Promise.withResolvers<List[]>()
     vi.mocked(api.lists.list).mockReturnValue(answer.promise)
     const screen = await render(ListsPanel)
@@ -325,7 +329,7 @@ describe('ListsPanel', () => {
   })
 
   it('opens a new list once, so the overview can be opened again', async () => {
-    setPath('/dashboard/lists/')
+    setPath('/dashboard/')
     vi.mocked(api.lists.create).mockResolvedValue(list({ name: 'Groceries' }))
     vi.mocked(api.lists.get).mockResolvedValue(detail([], list({ name: 'Groceries' })))
     const first = await render(ListsPanel)
@@ -334,11 +338,11 @@ describe('ListsPanel', () => {
     await vi.waitFor(() => expect(location.pathname).toBe(`/dashboard/lists/${LIST_ID}`))
     await first.unmount()
 
-    setPath('/dashboard/lists')
+    setPath('/dashboard')
     vi.mocked(api.lists.list).mockResolvedValue([list({ name: 'Groceries' })])
     const second = await render(ListsPanel)
     await expect.element(second.getByText('Select a list to see its todos.')).toBeInTheDocument()
-    expect(location.pathname).toBe('/dashboard/lists')
+    expect(location.pathname).toBe('/dashboard')
   })
 
   it('keeps every failed title and the one being typed', async () => {
@@ -579,7 +583,7 @@ describe('ListsPanel', () => {
     await expect.element(dialog.getByText(/It holds\s+2\s+todos/)).toBeInTheDocument()
 
     await dialog.getByRole('button', { name: 'Delete list' }).click()
-    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/dashboard/lists'))
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/dashboard'))
     expect(api.lists.deleteList).toHaveBeenCalledWith(LIST_ID, 1, 2)
   })
 
@@ -921,7 +925,7 @@ describe('ListsPanel: phone', () => {
   }
 
   it('has a picker button only with a list open', async () => {
-    setPath('/dashboard/lists')
+    setPath('/dashboard')
     const overview = await render(ListsPanel)
     await expect.element(overview.getByRole('button', { name: /Home/ })).toBeInTheDocument()
     expect(overview.getByRole('button', { name: 'All lists' }).elements()).toHaveLength(0)

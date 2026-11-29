@@ -442,8 +442,8 @@ describe('Reporter navigations and island timings', () => {
 
   it('drops values the server would refuse, so the rest of the batch still goes', () => {
     const { reporter, sent, events } = setup()
-    reporter.island({ name: 'HomePanel', stage: 'ready', nav_type: 'hard', ms: 600_001 }, '/login')
-    reporter.island({ name: 'HomePanel', stage: 'ready', nav_type: 'hard', ms: NaN }, '/login')
+    reporter.island({ name: 'ListsPanel', stage: 'ready', nav_type: 'hard', ms: 600_001 }, '/login')
+    reporter.island({ name: 'ListsPanel', stage: 'ready', nav_type: 'hard', ms: NaN }, '/login')
     reporter.navigation(
       { nav_type: 'hard', view_transition: 'none', outcome: 'completed', total_ms: 700_000 },
       '/login'

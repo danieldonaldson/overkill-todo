@@ -1147,7 +1147,9 @@ export class ListsEngine {
         }
         const detail = this.details.get(op.listId)
         if (detail) removeTodo(detail.todos, { id: this.todoIdOf(op), key: op.todoKey })
-        if (op.kind === 'delete_todo') break
+        // Deleting what is already deleted is a success, unless a rename
+        // queued after it is dropped too: its text is offered again (8.2).
+        if (op.kind === 'delete_todo' && restore.length === 0) break
         this.onNotice({ text: 'This todo was deleted elsewhere.', restore })
         break
       }

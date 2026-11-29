@@ -135,37 +135,38 @@ describe('another Member signing in', () => {
     expect(session.user).toBeNull()
   })
 
-  it('checks the account before a save when another tab changed it', async () => {
+  it('sends a save straight away and checks the account only when another tab changed it', async () => {
     me.mockResolvedValue(user)
     await session.retry()
     expect(localStorage.getItem('overkill-todo-account')).toBe('user-1')
     const create = api.lists.create as Mock
     create.mockClear()
-    vi.mocked(reload).mockClear()
     create.mockResolvedValue({ id: 'l', name: 'x', version: 1, open_count: 0, todo_count: 0 })
 
+    // A save waits for nothing: the server refuses one meant for another account.
     me.mockClear()
     lists.createList('mine')
     await vi.waitFor(() => expect(create).toHaveBeenCalledTimes(1))
     expect(me).not.toHaveBeenCalled()
 
-    // Member B signs in from another tab: A's text must not reach B's account.
-    localStorage.setItem('overkill-todo-account', 'user-2')
+    // Member B signs in from another tab: this idle tab drops A's lists at once.
+    const switched = vi.spyOn(lists, 'switchAccount')
     me.mockResolvedValue({ ...user, id: 'user-2' })
-    lists.createList("A's private plan")
-    await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(create).toHaveBeenCalledTimes(1)
-    expect(lists.snapshot.queueLength).toBe(0)
+    window.dispatchEvent(
+      new StorageEvent('storage', { key: 'overkill-todo-account', newValue: 'user-2' })
+    )
+    await vi.waitFor(() => expect(switched).toHaveBeenCalledTimes(1))
+    expect(me).toHaveBeenCalledTimes(1)
 
-    // Signed out elsewhere and not back in: nothing is sent either.
-    setSessionUser(user)
-    resetSession()
-    localStorage.removeItem('overkill-todo-account')
-    me.mockRejectedValue(new TypeError('offline'))
-    lists.createList('still mine')
-    await vi.waitFor(() => expect(lists.unsaved).toHaveLength(1))
-    expect(create).toHaveBeenCalledTimes(1)
+    // The same account confirmed elsewhere, or another key: no check.
+    me.mockClear()
+    window.dispatchEvent(
+      new StorageEvent('storage', { key: 'overkill-todo-account', newValue: 'user-2' })
+    )
+    window.dispatchEvent(new StorageEvent('storage', { key: 'other', newValue: 'user-3' }))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(me).not.toHaveBeenCalled()
+    switched.mockRestore()
     lists.reset()
   })
 })

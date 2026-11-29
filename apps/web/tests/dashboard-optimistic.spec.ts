@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 import { seedSession, TEST_USER, TOKEN_EXPIRY_KEY } from './helpers/session'
+import { mockNoLists } from './helpers/lists'
 
 // OT-003 wrong-guess and account flows for the optimistic dashboard, with the
 // API mocked. The happy path (no spinner, header kept, one /auth/me) and the
@@ -114,10 +115,23 @@ function dashboardNav(page: Page) {
   const nav = page.getByRole('navigation', { name: /dashboard/i })
   return {
     nav,
-    home: nav.getByRole('link', { name: 'Home', exact: true }),
+    home: nav.getByRole('link', { name: 'Lists', exact: true }),
     settings: nav.getByRole('link', { name: 'Settings', exact: true }),
     admin: nav.getByRole('link', { name: 'Admin', exact: true }),
   }
+}
+
+/**
+ * Waits for the account check to have answered: the session store records
+ * the confirmation in this tab. The lists overview shows no account details,
+ * so there is nothing on screen to wait for (OT-013 D14).
+ */
+async function accountConfirmed(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate(() => sessionStorage.getItem('overkill-todo-auth-user-confirmed-until'))
+    )
+    .not.toBeNull()
 }
 
 /** Settings → Home → Settings through the dashboard navigation (client-side). */
@@ -125,7 +139,7 @@ async function roundTripViaHome(page: Page): Promise<void> {
   const { home, settings } = dashboardNav(page)
   await home.click()
   await expect(page).toHaveURL('/dashboard')
-  await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Lists', exact: true })).toBeVisible()
   await settings.click()
   await expect(page).toHaveURL('/dashboard/settings')
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
@@ -135,6 +149,7 @@ test.describe('wrong guesses', () => {
   test('a session the server refuses lands on /login?session=expired with no account data shown', async ({
     page,
   }) => {
+    await mockNoLists(page)
     await seedSession(page)
     await recordIfEverShown(page, '__sawEmail', { text: MEMBER.email })
     let refreshCount = 0
@@ -162,6 +177,7 @@ test.describe('wrong guesses', () => {
   test('an unverified account is sent to /verify-email once the check answers', async ({
     page,
   }) => {
+    await mockNoLists(page)
     await seedSession(page)
     await mockMe(page, { ...MEMBER, email_verified: false })
 
@@ -174,6 +190,7 @@ test.describe('wrong guesses', () => {
   test('an unreachable server keeps the page with remembered details, and Retry clears the notice', async ({
     page,
   }) => {
+    await mockNoLists(page)
     await seedSession(page, { cachedUser: MEMBER })
     let meCount = 0
     let serverDown = true
@@ -186,12 +203,13 @@ test.describe('wrong guesses', () => {
       await fulfill(route, { json: MEMBER })
     })
 
-    await page.goto('/dashboard')
+    await page.goto('/dashboard/settings')
 
+    // Settings shows the remembered account; the lists overview shows none.
     const notice = page.getByRole('status').filter({ hasText: "Couldn't reach the server" })
     await expect(notice).toBeVisible()
-    await expect(page).toHaveURL('/dashboard')
-    await expect(page.getByText(`Signed in as ${MEMBER.email}`)).toBeVisible()
+    await expect(page).toHaveURL('/dashboard/settings')
+    await expect(page.getByRole('main').getByText(MEMBER.email)).toBeVisible()
     const sameDocument = await markDocument(page)
 
     serverDown = false
@@ -199,14 +217,15 @@ test.describe('wrong guesses', () => {
 
     await expect(notice).toHaveCount(0)
     expect(meCount, 'Retry repeated the check').toBe(2)
-    await expect(page).toHaveURL('/dashboard')
-    await expect(page.getByText(`Signed in as ${MEMBER.email}`)).toBeVisible()
+    await expect(page).toHaveURL('/dashboard/settings')
+    await expect(page.getByRole('main').getByText(MEMBER.email)).toBeVisible()
     expect(await sameDocument(), 'no reload').toBe(true)
   })
 
   test('a new tab shows placeholders for account details, then the email once the check answers', async ({
     page,
   }) => {
+    await mockNoLists(page)
     await seedSession(page) // hint, but nothing cached in this tab
     const answer = gate()
     await page.route('**/api/v1/auth/me', async (route) => {
@@ -233,6 +252,7 @@ test.describe('wrong guesses', () => {
   test('a stale cached account is corrected by the check without a reload', async ({ page }) => {
     const stale = { ...MEMBER, email: 'old@example.com', has_password: false }
     const current = { ...MEMBER, email: 'new@example.com', has_password: true }
+    await mockNoLists(page)
     await seedSession(page, { cachedUser: stale })
     const answer = gate()
     await page.route('**/api/v1/auth/me', async (route) => {
@@ -270,6 +290,7 @@ test.describe('account changes persist across moves', () => {
   })
 
   test('setting a password is remembered after moving to Home and back', async ({ page }) => {
+    await mockNoLists(page)
     await seedSession(page)
     await seedCsrfCookie(page)
     const me = await mockMe(page, { ...MEMBER, has_password: false })
@@ -299,6 +320,7 @@ test.describe('account changes persist across moves', () => {
   })
 
   test('unlinking Google is remembered after moving to Home and back', async ({ page }) => {
+    await mockNoLists(page)
     await seedSession(page)
     await seedCsrfCookie(page)
     const me = await mockMe(page, { ...MEMBER, oauth_providers: ['google'] })
@@ -327,6 +349,7 @@ test.describe('account changes persist across moves', () => {
   })
 
   test('scheduled deletion is remembered after moving to Home and back', async ({ page }) => {
+    await mockNoLists(page)
     await seedSession(page)
     await seedCsrfCookie(page)
     const me = await mockMe(page, MEMBER)
@@ -360,6 +383,7 @@ test.describe('account changes persist across moves', () => {
   test('a failed unlink leaves Google linked, also after moving to Home and back', async ({
     page,
   }) => {
+    await mockNoLists(page)
     await seedSession(page)
     await seedCsrfCookie(page)
     await mockMe(page, { ...MEMBER, oauth_providers: ['google'] })
@@ -390,6 +414,7 @@ test.describe('sign-out', () => {
   test('Log out on Settings lands on /login and asks the server to end the session', async ({
     page,
   }) => {
+    await mockNoLists(page)
     await seedSession(page, { cachedUser: MEMBER })
     await seedCsrfCookie(page)
     await mockMe(page, MEMBER)
@@ -411,6 +436,7 @@ test.describe('sign-out', () => {
   test('pressing back after signing out shows no account content and ends on /login', async ({
     page,
   }) => {
+    await mockNoLists(page)
     await seedSession(page, { cachedUser: MEMBER })
     await seedCsrfCookie(page)
     await mockMe(page, MEMBER)
@@ -437,7 +463,7 @@ test.describe('sign-out', () => {
     }, MEMBER.email)
 
     await page.goto('/dashboard')
-    await expect(page.getByText(`Signed in as ${MEMBER.email}`)).toBeVisible()
+    await accountConfirmed(page)
     await dashboardNav(page).settings.click()
     await expect(page).toHaveURL('/dashboard/settings')
 
@@ -459,6 +485,7 @@ test.describe('sign-out', () => {
   test('with the server not answering, sign-out still lands on /login within a second', async ({
     page,
   }) => {
+    await mockNoLists(page)
     await seedSession(page, { cachedUser: MEMBER })
     await seedCsrfCookie(page)
     await mockMe(page, MEMBER)
@@ -495,6 +522,7 @@ test.describe('admin-only pages', () => {
   test('a Member never sees the Admin entry, including before the check answers', async ({
     page,
   }) => {
+    await mockNoLists(page)
     await seedSession(page) // nothing cached: the role is unknown at first
     await recordIfEverShown(page, '__sawAdminEntry', { selector: 'a[href="/dashboard/admin"]' })
     const answer = gate()
@@ -513,14 +541,14 @@ test.describe('admin-only pages', () => {
     await expect(admin).toHaveCount(0)
 
     answer.open()
-    await expect(page.getByText(`Signed in as ${MEMBER.email}`)).toBeVisible()
+    await accountConfirmed(page)
     await expect(admin).toHaveCount(0)
 
     await settings.click()
     await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
     await expect(admin).toHaveCount(0)
     await home.click()
-    await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Lists', exact: true })).toBeVisible()
     await expect(admin).toHaveCount(0)
 
     expect(await recorded(page, '__sawAdminEntry'), 'the Admin entry never appeared').toBeNull()
@@ -529,6 +557,7 @@ test.describe('admin-only pages', () => {
   test('a Member opening /dashboard/admin is sent Home with no user list shown', async ({
     page,
   }) => {
+    await mockNoLists(page)
     await seedSession(page)
     await recordIfEverShown(page, '__sawUserList', { selector: 'table' })
     await recordIfEverShown(page, '__sawUsersCard', { text: 'All registered users.' })
@@ -550,9 +579,9 @@ test.describe('admin-only pages', () => {
     await page.goto('/dashboard/admin')
 
     await expect(page).toHaveURL('/dashboard')
-    await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Lists', exact: true })).toBeVisible()
     firstCheck.open()
-    await expect(page.getByText(`Signed in as ${MEMBER.email}`)).toBeVisible()
+    await accountConfirmed(page)
     expect(listCount, 'the list was requested once, from the Admin page').toBe(1)
     expect(await recorded(page, '__sawUserList'), 'no user table was ever shown').toBeNull()
     expect(await recorded(page, '__sawUsersCard'), 'no user list card was ever shown').toBeNull()
@@ -561,6 +590,7 @@ test.describe('admin-only pages', () => {
   test('an Admin moves Home → Admin via the nav, keeping the header, and sees the list', async ({
     page,
   }) => {
+    await mockNoLists(page)
     await seedSession(page) // nothing cached: the entry appears once the check answers
     const me = await mockMe(page, ADMIN)
     await page.route('**/api/v1/admin/users*', async (route) => {
@@ -602,6 +632,7 @@ test.describe('phone width', () => {
   test.use({ viewport: { width: 390, height: 844 } })
 
   test('the compact nav stays in place across a move and marks the new page', async ({ page }) => {
+    await mockNoLists(page)
     await seedSession(page, { cachedUser: MEMBER })
     await mockMe(page, MEMBER)
 
@@ -674,7 +705,7 @@ test.describe('client-side navigation into the dashboard', () => {
     await expect(page).toHaveURL(/\/login\/?$/)
     await expect(page.getByLabel('Email')).toBeVisible()
     await expect(page.getByRole('navigation', { name: /dashboard/i })).toHaveCount(0)
-    await expect(page.getByRole('heading', { name: 'Home' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Lists', exact: true })).toHaveCount(0)
     expect(meCount(), 'no account check was made').toBe(0)
   }
 

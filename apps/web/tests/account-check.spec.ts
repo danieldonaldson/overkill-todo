@@ -46,7 +46,7 @@ async function mockApi(page: Page, account: { current: object; down?: boolean })
 test('a list change for the previous account is refused and its data goes', async ({ page }) => {
   await seedSession(page, { cachedUser: TEST_USER })
   const refused = await mockApi(page, { current: TEST_USER })
-  await page.goto('/dashboard/lists')
+  await page.goto('/dashboard')
   await expect(page.getByText('Private list')).toBeVisible()
   await page.getByLabel('New list name').fill('Secret plan')
   await page.getByRole('button', { name: 'Create', exact: true }).click()

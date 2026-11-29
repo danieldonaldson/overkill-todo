@@ -40,8 +40,10 @@ test.describe('a list address', () => {
     await expect(page.getByRole('heading', { name: 'Weekend' })).toBeVisible()
     expect(new URL(page.url()).pathname).toBe(`/dashboard/lists/${ID}`)
 
-    await page.getByRole('link', { name: 'Home' }).click()
-    await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible()
+    // The overview is the dashboard home page (D14).
+    await page.getByRole('link', { name: 'Lists', exact: true }).click()
+    await expect(page).toHaveURL('/dashboard')
+    await expect(page.getByText('Select a list to see its todos.')).toBeVisible()
     await page.goBack()
     await expect(page.getByRole('heading', { name: 'Weekend' })).toBeVisible()
     expect(new URL(page.url()).pathname).toBe(`/dashboard/lists/${ID}`)
@@ -63,5 +65,38 @@ test.describe('a list address', () => {
     await page.waitForURL('**/login')
     await expect(page.getByRole('heading', { name: 'Lists' })).toHaveCount(0)
     await expect(page.getByRole('heading', { name: 'Weekend' })).toHaveCount(0)
+  })
+})
+
+// The lists overview is the dashboard home page (OT-013 D14).
+test.describe('the lists overview', () => {
+  const listsLink = (page: Page) =>
+    page.getByRole('navigation', { name: /dashboard/i }).getByRole('link', {
+      name: 'Lists',
+      exact: true,
+    })
+
+  test('Home shows the lists with none open, and no placeholder', async ({ page }) => {
+    await seedSession(page)
+    const { detailRequests } = await mockApi(page)
+
+    await page.goto('/dashboard')
+    await expect(page.getByRole('button', { name: /^Weekend/ })).toBeVisible()
+    await expect(page.getByText('Select a list to see its todos.')).toBeVisible()
+    await expect(listsLink(page)).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByText('This panel is a placeholder', { exact: false })).toHaveCount(0)
+    await expect(page.getByText('Start building')).toHaveCount(0)
+    expect(detailRequests).toEqual([])
+  })
+
+  test('Home shows the empty state for a Member with no lists', async ({ page }) => {
+    await seedSession(page)
+    await page.route('**/api/v1/auth/me', (route) => route.fulfill({ json: TEST_USER }))
+    await page.route('**/api/v1/lists', (route) => route.fulfill({ json: [] }))
+
+    await page.goto('/dashboard')
+    await expect(page.getByText('No lists yet. Create one to get started.')).toBeVisible()
+    await expect(listsLink(page)).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByText('Start building')).toHaveCount(0)
   })
 })

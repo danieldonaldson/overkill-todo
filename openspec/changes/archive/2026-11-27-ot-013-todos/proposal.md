@@ -47,6 +47,8 @@ silently overwritten. Manual order holds up under concurrent moves.
 - Todo titles and list names never appear in logs, traces, metrics, browser
   reports or analytics. List pages are recorded in analytics and browser
   measurements as one page (`/dashboard/lists/[id]`), never per list.
+- The dashboard home page shows the Member's lists, replacing the placeholder;
+  Home leaves the navigation.
 - Every list guarantee gets the strongest check that fits it: proofs for the
   pure ordering, validation and version rules, models for the server writes and
   the client queue, and conformance tests that replay model traces through the
@@ -77,7 +79,8 @@ todos):
 ### Modified Capabilities
 
 - `dashboard`: lists join the dashboard navigation and pages, keep the
-  optimistic, contained-failure behaviour, and get addressable list pages.
+  optimistic, contained-failure behaviour, and get addressable list pages;
+  the home page is the lists overview.
 - `security`: a Member can reach only their own lists and todos, and staff
   can't reach them at all, written down as a security property with a check;
   every list guarantee is proved, modelled or names its test and the reason no
@@ -100,6 +103,8 @@ todos):
 - **Formal proofs of rendering, layout, CSS, SQL text, HTTP wiring or
   third-party code.** Those guarantees name their tests and why no proof or
   model applies.
+
+- **Stats on the home page.** They'll go above the lists later.
 
 ## Dependencies
 

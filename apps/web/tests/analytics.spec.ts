@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
 import { seedSession, TEST_USER } from './helpers/session'
+import { mockNoLists } from './helpers/lists'
 
 // Web analytics (OT-005, specs/analytics). The site is served by `astro
 // preview`, so this test stands in for the edge and the web container:
@@ -159,6 +160,7 @@ const DASHBOARD_PAGES = ['/dashboard', '/dashboard/settings']
 test.describe('web analytics', () => {
   test('with no website ID, no page loads the tracker or calls /stats/', async ({ page }) => {
     const { statsRequests } = await setup(page, { websiteId: '' })
+    await mockNoLists(page)
     await seedSession(page)
 
     for (const path of [...PUBLIC_PAGES, ...DASHBOARD_PAGES]) {
@@ -212,11 +214,12 @@ test.describe('web analytics', () => {
   })
 
   test('moving Home → Settings in the dashboard sends two page views', async ({ page }) => {
+    await mockNoLists(page)
     await seedSession(page)
     const { pageViews } = await setup(page)
 
     await page.goto('/dashboard')
-    await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Lists', exact: true })).toBeVisible()
     await settle(page)
     await page.getByRole('link', { name: 'Settings' }).click()
     await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
@@ -229,6 +232,7 @@ test.describe('web analytics', () => {
   })
 
   test('opening list addresses sends one template page view, without the id', async ({ page }) => {
+    await mockNoLists(page)
     await seedSession(page)
     const { pageViews } = await setup(page)
     const list = {
@@ -287,6 +291,7 @@ test.describe('web analytics', () => {
   test('a list address that shows list not found is recorded as the list template', async ({
     page,
   }) => {
+    await mockNoLists(page)
     await seedSession(page)
     // Every API call answers 404 (setup), so the list is not found; the
     // malformed address is refused without a request.
@@ -349,9 +354,10 @@ test.describe('web analytics', () => {
       await page.waitForURL('**/verify-email?email=*')
       // ...and a Member uses the dashboard (seeded only now: a signed-in
       // browser is sent from /register to the dashboard).
+      await mockNoLists(page)
       await seedSession(page)
       await page.goto('/dashboard')
-      await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Lists', exact: true })).toBeVisible()
       await page.getByRole('link', { name: 'Settings' }).click()
       await settle(page)
 
@@ -505,6 +511,7 @@ test.describe('web analytics', () => {
   })
 
   test('no page logs a CSP violation with analytics on', async ({ page }) => {
+    await mockNoLists(page)
     await seedSession(page)
     const { pageViews, cspViolations } = await setup(page)
 

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Page } from '@playwright/test'
+import { mockNoLists } from './lists'
 import { seedSession, TEST_USER } from './session'
 
 // Shared by the browser telemetry flows (OT-006): the API is mocked, and
@@ -95,6 +96,8 @@ export async function setup(
   await page.route('**/api/v1/**', (route) =>
     route.fulfill({ status: 404, json: { code: 'not_found', message: 'Not found' } })
   )
+  // The dashboard home page is the lists overview: an empty one, not an error.
+  await mockNoLists(page)
   await page.route('**/api/v1/auth/me', (route) =>
     route.fulfill({ json: { ...TEST_USER, ...user } })
   )

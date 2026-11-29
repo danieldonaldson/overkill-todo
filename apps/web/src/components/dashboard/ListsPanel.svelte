@@ -20,6 +20,8 @@
   // D8). The panel reads the list id from `location.pathname`; an id that isn't
   // a UUID shows "list not found" without a request.
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+  // The dashboard home page is the overview, with no list open (design D14).
+  const OVERVIEW = '/dashboard'
 
   function idFromPath(): string | null {
     if (typeof location === 'undefined') return null
@@ -84,7 +86,7 @@
     // Once only: coming back to the overview later must not open it again.
     submittedListKey = null
     const { id } = created
-    if (location.pathname.replace(/\/+$/, '') === '/dashboard/lists') {
+    if (location.pathname.replace(/\/+$/, '') === OVERVIEW) {
       // Keep the router's own `history.state`: only the address changes, so the
       // queue and the persisted header survive (design D3).
       history.replaceState(history.state, '', `/dashboard/lists/${id}`)
@@ -417,7 +419,7 @@
     if (result === 'deleted') {
       deleteOpen = false
       // The Member may have moved on while the server answered.
-      if (idFromPath() === id) navigate('/dashboard/lists')
+      if (idFromPath() === id) navigate(OVERVIEW)
     } else if (result === 'changed') {
       deleteError =
         'This list changed elsewhere. Check the name and number of todos, then confirm again.'
@@ -762,7 +764,7 @@
         <div role="alert" class="rounded-md border border-border p-6 text-sm">
           <h2 class="text-lg font-semibold">List not found</h2>
           <p class="mt-1 text-muted-foreground">This list doesn't exist or isn't yours.</p>
-          <a class="mt-3 inline-block underline" href="/dashboard/lists">Back to your lists</a>
+          <a class="mt-3 inline-block underline" href={OVERVIEW}>Back to your lists</a>
         </div>
       {:else if !selectedId && snapshot.lists.length === 0 && snapshot.listsStatus !== 'ready'}
         <!-- Unknown yet whether there are lists. The picker shows any failure. -->
