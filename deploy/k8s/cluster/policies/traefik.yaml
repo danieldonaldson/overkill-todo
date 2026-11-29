@@ -33,3 +33,10 @@ spec:
             app.kubernetes.io/name: web
       toPorts:
         - ports: [{ port: '8080', protocol: TCP }]
+    # Its spans, over OTLP/gRPC (deploy/observability; the collector admits it).
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: observability
+            app.kubernetes.io/name: otel-collector
+      toPorts:
+        - ports: [{ port: '4317', protocol: TCP }]

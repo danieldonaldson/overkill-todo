@@ -17,6 +17,19 @@ log:
 accessLog:
   enabled: true
   format: json
+# Edge spans to the collector (deploy/observability), named as compose's edge.
+# Query values are redacted (Traefik's default); the client's trace context is
+# adopted (D6, accepted).
+tracing:
+  serviceName: edge
+  resourceAttributes:
+    deployment.environment.name: local-cluster
+  otlp:
+    enabled: true
+    grpc:
+      enabled: true
+      endpoint: otel-collector.observability:4317
+      insecure: true
 # Reached from the host at the edge Application's address (2.4).
 service:
   spec:

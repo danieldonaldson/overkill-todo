@@ -517,17 +517,18 @@ obs-wipe:
 # Check the observability config with the pinned images (part of `just ci`):
 # collector config, alert rule unit tests, and both Alertmanager configs.
 [group('observability')]
-[doc('Check collector config, alert rule unit tests and both Alertmanager configs with the pinned images.')]
+[doc('Check collector configs, alert rule unit tests and the Alertmanager configs with the pinned images.')]
 obs-check:
     #!/usr/bin/env bash
     set -euo pipefail
     images=$(docker compose --profile observability config --images)
     obs=$PWD/deploy/observability
     docker run --rm -v "$obs/collector/config.yaml:/c.yaml:ro" "$(grep opentelemetry-collector <<<"$images")" validate --config=/c.yaml
-    # The cluster's collector: config.yaml with pods.yaml merged over it (OT-014 D9).
-    docker run --rm -v "$obs/collector:/c:ro" "$(grep opentelemetry-collector <<<"$images")" validate --config=/c/config.yaml --config=/c/pods.yaml
+    # The cluster's (OT-014 D9): the log agent, and the collector it sends to.
+    docker run --rm -v "$obs/collector:/c:ro" "$(grep opentelemetry-collector <<<"$images")" validate --config=/c/agent.yaml --config=/c/pods.yaml
+    docker run --rm -v "$obs/collector:/c:ro" "$(grep opentelemetry-collector <<<"$images")" validate --config=/c/config.yaml --config=/c/cluster.yaml
     docker run --rm -v "$obs/alerts:/alerts:ro" {{vmalert_tool}} unittest --disableAlertgroupLabel --files=/alerts/tests/*.yml
-    for f in alertmanager.yml alertmanager.prod.yml; do
+    for f in alertmanager.yml alertmanager.prod.yml alertmanager.cluster.yml; do
       docker run --rm --entrypoint amtool -v "$obs/alertmanager:/am:ro" "$(grep alertmanager <<<"$images")" check-config "/am/$f"
     done
 

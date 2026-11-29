@@ -117,6 +117,18 @@ NODE_EXTRA_CA_CERTS=$PWD/deploy/k8s/local-ca.crt just smoke https://todo.k8s.tes
 The CA can only sign names under `k8s.test`. Email goes to an Ethereal sandbox:
 codes appear in its Messages tab, never in a real inbox.
 
+## Observability
+
+Compose's stack, from the same files (`deploy/observability/kustomization.yaml`,
+design.md D9): traces from Traefik and the backend, the app's pod logs, metrics
+and alerts. Alerts email the operator through the same Ethereal account. Grafana
+has no route; user `admin`:
+
+```bash
+kubectl -n observability port-forward svc/grafana 3000   # http://localhost:3000
+kubectl -n observability get secret grafana-admin-v1 -o jsonpath='{.data.password}' | base64 -d
+```
+
 ## What is not in Git
 
 `k8s-up` does by hand only what ArgoCD can't: the Talos machine config (from
@@ -157,8 +169,9 @@ refused. Remove it to enforce.
 
 Every namespace is `restricted` unless labelled otherwise (the cluster default,
 in `cluster/talos/patch.yaml`); `kube-system` is exempt and `local-path-storage`
-is `privileged`, for reasons in design.md D12. The latter admits only the
-provisioner's own pods (`cluster/storage/admission.yaml`). A pod asking for more is
+and `observability-logs` are `privileged`, for reasons in design.md D12. Each
+admits only its own pods' shape (`cluster/storage/admission.yaml`,
+`../observability/k8s/admission.yaml`). A pod asking for more is
 rejected; its Deployment shows why in `kubectl describe replicaset`. Every
 container has a memory limit, its own or its namespace's `LimitRange` default
 (256 MiB), and one that exceeds it restarts alone.

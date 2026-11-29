@@ -8,6 +8,9 @@ resources:
   - issuer.yaml
   - object-store.yaml
   - network-policies.yaml
+  # The observability stack (D9), with postgres-monitoring-v1 and its other
+  # secrets in deploy/secrets/local.
+  - ../../../observability
 # Images from main, by digest (D10): the commit last merged into this branch, so
 # its migrations match these manifests.
 images:
@@ -37,8 +40,8 @@ configMapGenerator:
       # Plain words: the backend parses "name <address>" unquoted, so ()<>@,;:" break it.
       - SMTP_FROM_NAME=Overkill Todo Local
       - MX_VALIDATION_ENABLED=true
-      # The collector arrives in slice 5; until then export fails quietly.
-      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector.observability:4317
+      # OTLP over HTTP to the collector (deploy/observability).
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector.observability:4318
       - OTEL_SERVICE_NAME=overkill-todo-backend
       - DEPLOYMENT_ENVIRONMENT=local-cluster
       - LOG_FORMAT=json
@@ -134,6 +137,13 @@ patches:
               superuser: true
               replication: true
               passwordSecret: { name: barman-db-v1 }
+            # postgres_exporter's (deploy/observability): read-only statistics.
+            - name: monitoring
+              ensure: present
+              login: true
+              inRoles: [pg_monitor]
+              connectionLimit: 3
+              passwordSecret: { name: postgres-monitoring-v1 }
           services:
             # The primary on the VM bridge, for Barman (cluster/edge pool).
             additional:

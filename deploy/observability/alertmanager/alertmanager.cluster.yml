@@ -1,0 +1,36 @@
+# Alertmanager, local Kubernetes cluster (OT-014 D9): alertmanager.prod.yml's
+# route and email, sent through the cluster's Ethereal sandbox account, which
+# keeps every message (its Messages tab) and delivers none. Compose's local
+# stack still sends nothing (alertmanager.yml).
+#
+# Alertmanager can't read a username from a file, so an init container puts
+# the account's address in place of SMTP_USERNAME (deploy/observability/k8s/
+# alertmanager.yaml); the password is a file from the same Secret.
+global:
+  smtp_smarthost: 'smtp.ethereal.email:587'
+  smtp_from: 'overkill-todo alerts <SMTP_USERNAME>'
+  smtp_auth_username: 'SMTP_USERNAME'
+  smtp_auth_password_file: /etc/alertmanager/smtp/password
+  smtp_require_tls: true
+
+route:
+  receiver: operator-email
+  group_by: [alertname]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+
+receivers:
+  - name: operator-email
+    email_configs:
+      - to: 'operator@k8s.test'
+        send_resolved: true
+        headers:
+          Subject: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}'
+        text: |-
+          {{ range .Alerts }}{{ .Labels.alertname }} ({{ .Status }})
+          {{ .Annotations.summary }}
+          Dashboard: {{ .Annotations.dashboard }}
+          Since: {{ .StartsAt }}
+
+          {{ end }}

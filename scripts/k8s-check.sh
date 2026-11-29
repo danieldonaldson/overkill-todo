@@ -65,6 +65,11 @@ cmd_check() {
   pinned cert-manager "$CERT_MANAGER_VERSION"
   pinned traefik "$TRAEFIK_CHART_VERSION"
   pinned barman-cloud "$BARMAN_PLUGIN_CHART_VERSION"
+  # The observability stack runs compose's images (OT-014 D9).
+  local image
+  while read -r image; do
+    grep -qF "image: $image" compose.yaml || fail "deploy/observability runs $image, which compose.yaml doesn't"
+  done < <(yq '.images[] | .name + ":" + .newTag + "@" + .digest' deploy/observability/kustomization.yaml)
   ((failed == 0)) || exit 1
   echo "k8s-check: every manifest renders and matches its schema"
 }

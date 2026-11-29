@@ -1,0 +1,155 @@
+# vmalert evaluates alerts/*.yml against VictoriaMetrics, as in compose;
+# Alertmanager emails the operator through the sandbox (alertmanager.cluster.yml).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vmalert
+  namespace: observability
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: vmalert }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: vmalert }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: vmalert
+          image: victoriametrics/vmalert
+          args:
+            - -rule=/etc/alerts/*.yml
+            - -datasource.url=http://victoriametrics:8428
+            # Alert state survives restarts: written to and restored from VictoriaMetrics.
+            - -remoteWrite.url=http://victoriametrics:8428
+            - -remoteRead.url=http://victoriametrics:8428
+            - -notifier.url=http://alertmanager:9093
+            - -evaluationInterval=30s
+            # Grafana, by port-forward (README).
+            - -external.url=http://localhost:3000
+          ports:
+            - { name: http, containerPort: 8880 }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+          resources:
+            requests: { cpu: 20m, memory: 32Mi }
+            limits: { memory: 128Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: rules, mountPath: /etc/alerts, readOnly: true }
+      volumes:
+        - name: rules
+          configMap: { name: alert-rules }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vmalert
+  namespace: observability
+spec:
+  selector: { app.kubernetes.io/name: vmalert }
+  ports:
+    - { name: http, port: 8880, targetPort: http }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: alertmanager
+  namespace: observability
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 256Mi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alertmanager
+  namespace: observability
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app.kubernetes.io/name: alertmanager }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: alertmanager }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile: { type: RuntimeDefault }
+      initContainers:
+        # Alertmanager reads the SMTP password from a file but the username
+        # only from its config: put the account's address in.
+        - name: config
+          image: prom/alertmanager
+          command:
+            - sh
+            - -ec
+            - >-
+              u=$(cat /smtp/username);
+              sed "s|SMTP_USERNAME|$u|g" /template/alertmanager.yml > /config/alertmanager.yml
+          resources:
+            limits: { memory: 16Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: template, mountPath: /template, readOnly: true }
+            - { name: smtp, mountPath: /smtp, readOnly: true }
+            - { name: config, mountPath: /config }
+      containers:
+        - name: alertmanager
+          image: prom/alertmanager
+          args:
+            - --config.file=/etc/alertmanager/config/alertmanager.yml
+            - --storage.path=/alertmanager
+            # One instance: no gossip port.
+            - --cluster.listen-address=
+          ports:
+            - { name: http, containerPort: 9093 }
+          readinessProbe:
+            httpGet: { path: /-/ready, port: http }
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 128Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: config, mountPath: /etc/alertmanager/config, readOnly: true }
+            - { name: smtp, mountPath: /etc/alertmanager/smtp, readOnly: true }
+            - { name: data, mountPath: /alertmanager }
+      volumes:
+        - name: template
+          configMap: { name: alertmanager }
+        - name: smtp
+          secret:
+            secretName: alertmanager-smtp-v1
+            items: [{ key: username, path: username }, { key: password, path: password }]
+        - name: config
+          emptyDir: { sizeLimit: 1Mi }
+        - name: data
+          persistentVolumeClaim: { claimName: alertmanager }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alertmanager
+  namespace: observability
+spec:
+  selector: { app.kubernetes.io/name: alertmanager }
+  ports:
+    - { name: http, port: 9093, targetPort: http }

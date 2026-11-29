@@ -1,0 +1,45 @@
+# The cluster's log agent (OT-014 D9), with pods.yaml merged over it by a
+# second `--config`: pods.yaml's receiver reads and parses the node's pod logs,
+# and this sends them as they are to the main collector, which runs every
+# processor in config.yaml, redaction included. The agent redacts nothing:
+# it runs in its own `privileged` namespace to read host paths, and does no
+# more there than it must.
+receivers:
+  # Replaced by pods.yaml's file_log/pods in the pipeline; a pipeline needs
+  # one to validate alone.
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 127.0.0.1:4317
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 80
+    spike_limit_percentage: 20
+  batch:
+    send_batch_size: 1024
+    timeout: 2s
+
+exporters:
+  otlp_grpc/collector:
+    endpoint: otel-collector.observability:4317
+    tls:
+      insecure: true
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+service:
+  extensions: [health_check]
+  telemetry:
+    logs:
+      level: info
+    metrics:
+      level: none
+  pipelines:
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlp_grpc/collector]
