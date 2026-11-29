@@ -3,7 +3,8 @@
 # the node to anyone who can start a pod there, the provisioner included. This
 # admits only the provisioner and its helpers, as kustomization.yaml shapes
 # them: no host path but the volumes' directory, no host namespaces, no
-# privilege, no capability but DAC_OVERRIDE, images by digest, and new pods only
+# privilege, no added capability (so at most containerd's defaults, which the
+# helpers cut to DAC_OVERRIDE), images by digest, and new pods only
 # from the provisioner (helpers) or the ReplicaSet controller (the provisioner).
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
@@ -52,12 +53,11 @@ spec:
           !(has(c.securityContext.privileged) && c.securityContext.privileged) &&
           has(c.securityContext.allowPrivilegeEscalation) && !c.securityContext.allowPrivilegeEscalation &&
           has(c.securityContext.capabilities) && has(c.securityContext.capabilities.drop) &&
-          'ALL' in c.securityContext.capabilities.drop &&
-          (!has(c.securityContext.capabilities.add) ||
-           c.securityContext.capabilities.add.all(x, x == 'DAC_OVERRIDE')))
+          size(c.securityContext.capabilities.drop) > 0 &&
+          (!has(c.securityContext.capabilities.add) || size(c.securityContext.capabilities.add) == 0))
       message: >-
         Containers need an image by digest, no host port, no privilege or escalation,
-        and every capability dropped but DAC_OVERRIDE.
+        and capabilities only dropped, never added.
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
