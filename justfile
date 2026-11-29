@@ -524,6 +524,8 @@ obs-check:
     images=$(docker compose --profile observability config --images)
     obs=$PWD/deploy/observability
     docker run --rm -v "$obs/collector/config.yaml:/c.yaml:ro" "$(grep opentelemetry-collector <<<"$images")" validate --config=/c.yaml
+    # The cluster's collector: config.yaml with pods.yaml merged over it (OT-014 D9).
+    docker run --rm -v "$obs/collector:/c:ro" "$(grep opentelemetry-collector <<<"$images")" validate --config=/c/config.yaml --config=/c/pods.yaml
     docker run --rm -v "$obs/alerts:/alerts:ro" {{vmalert_tool}} unittest --disableAlertgroupLabel --files=/alerts/tests/*.yml
     for f in alertmanager.yml alertmanager.prod.yml; do
       docker run --rm --entrypoint amtool -v "$obs/alertmanager:/am:ro" "$(grep alertmanager <<<"$images")" check-config "/am/$f"

@@ -496,6 +496,36 @@ and `/statsfoo` stayed web's, as with compose's Caddy. Smoke passed. Left for
 slice 6: `scripts/check-analytics-visitors.sh` against a real Umami, and its
 network policies, which the stand-in needed.
 
+### Slice 5, memory and pod logs (5.1, 2026-11-29)
+
+Memory with slices 1–4 running, after a rebuild: the VM uses 3.1 GiB of its
+11.85 (8.4 GiB available, most of the rest page cache); pods 3.0 GiB of it,
+the API server 1.1 GiB alone. The host has 10.2 GiB available with the VM up.
+Compose's observability stack is limited to 2.3 GiB in all (collector 256 MiB,
+Tempo 512, VictoriaLogs 256, VictoriaMetrics 512, vmalert 128, Alertmanager
+128, Grafana 512, postgres_exporter 64), so at its limits the VM would use
+about 5.4 GiB. Decided: all of it, nothing trimmed. The host's risk doesn't
+change with it: the VM is capped at 12 GiB whatever runs inside.
+
+Pod logs, tested before building on them: `collector/pods.yaml`, merged over
+compose's `config.yaml` by a second `--config`, so only the logs pipeline's
+receiver differs and every processor, redaction included, is shared. It reads
+the CRI files of the app's containers (backend, web, Postgres, Traefik) and
+names them as compose does. The pinned collector ran it over 500 lines copied
+from the node after traffic carrying secrets (a magic-link JWT and an email in a
+query string, a sign-in code, a password, a Postgres error quoting an email),
+plus synthetic backend lines (an email and token as fields and in the message,
+a JWT in plain text, a line split across two CRI records). No secret survived
+anywhere in the output, bodies included. Each source parsed: backend lines
+kept their identity, severity and trace; the split line was rejoined;
+Traefik's access lines, which have no message, got `METHOD path status`.
+
+Found: CNPG wraps every Postgres line as `{"msg":"record","record":{...}}` at
+level `info`, so the body was the word "record" and every error looked like
+info. The message is now `record.message`, and severity Postgres's own
+`error_severity` (`LOG` as info, `ERROR` as error). `just obs-check` validates
+the merged pair as well as `config.yaml`.
+
 ### What slice 4 changed for later slices
 
 - Every new pod reaches nothing but DNS until a policy allows it, in both
