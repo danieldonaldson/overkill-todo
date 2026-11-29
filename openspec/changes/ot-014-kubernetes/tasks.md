@@ -81,7 +81,7 @@ Delivers: Backups stop succeeding, and the observability spec on the cluster.
 
 ## 6. Slice 6: analytics (cut first)
 
-- [ ] 6.1 Umami with its own CNPG cluster, no plugin or ScheduledBackup, and a retention CronJob (D9). Verify: the real client address arrives through the edge, retention runs, and account backups hold no analytics data. Boundary work as in 2.7.
+- [ ] 6.1 Umami with its own CNPG cluster, no plugin or ScheduledBackup, and a retention CronJob (D9). Its route is 4.4's: an Ingress in its namespace for exactly `/stats/script.js` and `/stats/api/send` with the `traefik-umami@kubernetescrd` middleware, `CLIENT_IP_HEADER=x-forwarded-for`, and policies letting Traefik reach it (and the CNPG operator its database). Verify: the real client address arrives through the edge, retention runs, and account backups hold no analytics data. Boundary work as in 2.7.
 
 ## 7. Slice 7: rebuild from nothing
 

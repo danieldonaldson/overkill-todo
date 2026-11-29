@@ -467,6 +467,35 @@ neighbour with the same limit. The kernel's cgroup OOM killer ended it three
 times in 75 s (`OOMKilled`, exit 137); the neighbour and every other pod in
 the cluster kept their restart counts.
 
+### Slice 4, the edge contract (4.4, 2026-11-29)
+
+The compose README's contract on Traefik, Umami's half left to slice 6:
+
+1. `/stats/` answers 404 for any method: a base Ingress path sends it to the
+   backend, which has no such route (Traefik's `noop@internal` answers 418, and
+   web's fallback 200). The path is `/stats/`, not `/stats`: Traefik matches an
+   Ingress `Prefix` as a string, and `/stats` took `/statsfoo` from web.
+   Umami's two `Exact` paths, being more specific, win over it.
+2. The client address: no forwarded header is trusted (`trustedIPs` empty), so
+   `X-Forwarded-For` and `X-Real-Ip` are the connection's address, which Umami
+   will read (`CLIENT_IP_HEADER`, the README's second Traefik option, since
+   Traefik can't set a header to the client's address). An entry-point
+   middleware drops `X-Analytics-Client-IP`, `CF-Connecting-IP`,
+   `True-Client-IP`, `X-Client-IP` and `Forwarded` on every request, which
+   4.1 found passing through.
+3. A `umami` middleware chain in Traefik's namespace strips `/stats` and drops
+   `Cookie` and `Authorization`, for Umami's Ingress to name.
+
+Checked with `traefik/whoami` standing in for Umami, routed as Umami will be,
+and requests carrying a forged address in each of those headers, a cookie and
+a bearer token: on the two paths it saw `/script.js` and `/api/send`,
+`X-Forwarded-For: 10.5.0.1` and none of the rest; on a plain route the cookie
+and token arrived and the forged addresses didn't. `/stats/`, `/stats/login`,
+`/stats/script.jsx`, `/stats/api` and `/stats/api/send/x` were 404; `/stats`
+and `/statsfoo` stayed web's, as with compose's Caddy. Smoke passed. Left for
+slice 6: `scripts/check-analytics-visitors.sh` against a real Umami, and its
+network policies, which the stand-in needed.
+
 ### What slice 3 changed for later slices
 
 - The database restores on every creation; the first run is `just k8s-db-init`.
