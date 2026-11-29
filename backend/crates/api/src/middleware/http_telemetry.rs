@@ -176,10 +176,15 @@ mod tests {
     };
     use opentelemetry::trace::{SpanKind, Status};
     use opentelemetry_sdk::trace::{InMemorySpanExporter, SimpleSpanProcessor, SpanData};
+    use std::sync::Arc;
     use tower::ServiceExt;
+
     use tracing_subscriber::EnvFilter;
 
     use super::*;
+    use crate::handlers::health_handler;
+    use crate::state::ReadinessCheck;
+    use platform::persistence::{DatabaseError, DatabaseHealth, PoolStats};
     use platform::telemetry::{LogFormat, ServiceInfo, export_filter, subscriber, tracer_provider};
 
     #[expect(
@@ -193,8 +198,31 @@ mod tests {
                 "/boom",
                 get(|| async { (StatusCode::INTERNAL_SERVER_ERROR, "boom") }),
             )
-            .route("/health", get(|| async { "ok" }))
+            // The real handlers, so a span they open themselves is caught too.
+            .route("/health", get(health_handler::health_check))
+            .route(
+                "/health/ready",
+                get(health_handler::health_ready)
+                    .with_state(Arc::new(Reachable) as Arc<dyn ReadinessCheck>),
+            )
             .layer(http_trace_layer())
+    }
+
+    /// A database that always answers the readiness ping.
+    struct Reachable;
+
+    impl DatabaseHealth for Reachable {
+        fn ping(&self) -> impl Future<Output = Result<(), DatabaseError>> {
+            std::future::ready(Ok(()))
+        }
+
+        fn pool_stats(&self) -> PoolStats {
+            PoolStats { size: 1, idle: 1 }
+        }
+
+        fn max_connections(&self) -> u32 {
+            1
+        }
     }
 
     /// Send one request through [`app`] with the production subscriber stack
@@ -312,8 +340,9 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn health_probe_produces_no_span() {
+    async fn health_probes_produce_no_span() {
         assert_eq!(spans_for("/health").await.len(), 0);
+        assert_eq!(spans_for("/health/ready").await.len(), 0);
     }
 }
 
