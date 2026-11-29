@@ -15,7 +15,9 @@ spec:
             pathType: Prefix
             backend:
               service: { name: backend, port: { name: http } }
-          - path: /stats
+          # The slash matters: Traefik matches a Prefix as a string, so `/stats`
+          # would take `/statistics` too.
+          - path: /stats/
             pathType: Prefix
             backend:
               service: { name: backend, port: { name: http } }
