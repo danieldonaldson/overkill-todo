@@ -496,6 +496,24 @@ and `/statsfoo` stayed web's, as with compose's Caddy. Smoke passed. Left for
 slice 6: `scripts/check-analytics-visitors.sh` against a real Umami, and its
 network policies, which the stand-in needed.
 
+### What slice 4 changed for later slices
+
+- Every new pod reaches nothing but DNS until a policy allows it, in both
+  directions: a new component comes with its policies (D16), tried under
+  Cilium's audit mode first, and a drill pod needs its own.
+- Every namespace is `restricted` by default, and any container without a
+  memory limit gets 256 MiB from its namespace's `LimitRange`; a namespace
+  needs one when it is added. A `privileged` exception gets an admission
+  policy holding it to its pods' shape, as `local-path-storage` has.
+- The backend's egress is the database, DNS, and public 443 and 587; the
+  OTLP collector (slice 5) must be added to it.
+- Images by digest everywhere the cluster runs something unreviewed; tags move.
+- A graceful `k8s-down` leaves Barman holding a finished segment, not a
+  `.partial`; `k8s-up` now copies either. After any restore that forks before
+  Barman's position, `barman receive-wal --reset` and a backup.
+- Umami's route (slice 6) is two `Exact` Ingress paths with the
+  `traefik-umami@kubernetescrd` middleware, reading `X-Forwarded-For`.
+
 ### What slice 3 changed for later slices
 
 - The database restores on every creation; the first run is `just k8s-db-init`.

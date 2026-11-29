@@ -4,11 +4,13 @@ A local single-node cluster that ArgoCD fills from Git (OT-014). It sits beside
 `../compose/`, which stays the way to run the app locally and has its own
 production override. Which one production uses is not decided.
 
-> **Status:** slice 3 done. The app runs at https://todo.k8s.test with
+> **Status:** slice 4 done. The app runs at https://todo.k8s.test with
 > development mode off. The database runs three instances; a streaming Barman
 > server on the host backs it up, with a copy in Garage, and a rebuild restores
 > it with nothing by hand (drilled with the VM killed: every confirmed row back,
-> about 11 minutes). Isolation and admission arrive in slice 4.
+> about 11 minutes). Every pod is default deny on the network, `restricted`
+> unless listed, and memory-limited; the edge meets the compose edge contract.
+> Observability arrives in slice 5.
 
 ```
 cluster/apps/      ArgoCD Applications; root.yaml owns them all, itself included
