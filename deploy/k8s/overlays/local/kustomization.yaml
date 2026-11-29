@@ -16,10 +16,10 @@ resources:
 images:
   - name: backend
     newName: ghcr.io/danieldonaldson/overkill-todo/backend
-    digest: sha256:6b22ace09c2a86dd385cf0ce67fbf34a5762afefb6b4c0c2b1794efc08838d14 # bcc6259
+    digest: sha256:7fc2fbcaa0f9fb102c5c68db377f422ad0d5f2b2dcd640f320a35e69b428ece0 # 55132ac
   - name: web
     newName: ghcr.io/danieldonaldson/overkill-todo/web
-    digest: sha256:829b887f7e0d06da496b81f6dc64535d65b0c43d13e37ae623351b5b7973de6e # bcc6259
+    digest: sha256:531df4c0760205431d5fd2892b48ab3a142406a4135a90382fe9b6c4e598a601 # 55132ac
 configMapGenerator:
   # Development mode off (D5); secrets are in backend-v2.
   - name: backend-config
