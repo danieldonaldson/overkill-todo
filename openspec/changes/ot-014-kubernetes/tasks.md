@@ -76,7 +76,7 @@ its memory limit.
 Delivers: Backups stop succeeding, and the observability spec on the cluster.
 
 - [x] 5.1 Measure memory with slices 1–4 running and decide what fits (D12, Risks). Test pod-log parsing and redaction first. Verify: recorded in design.md.
-- [ ] 5.2 Run the stack as a component from `deploy/observability/`, with the pod-log receiver and `alertmanager.cluster.yml` (D9). Under slice 4 it needs: network policies for each part (the backend's and Traefik's OTLP egress to the collector, scraping each metrics port, Alertmanager's SMTP egress), its namespace `restricted` with a `LimitRange`, and the log collector, which reads host paths, as a listed exception in its own `privileged` namespace, held to its shape by admission as `local-path-storage` is. Verify: traces, logs and metrics arrive, no secret appears in a log, and the observability spec holds except the client trace context accepted in D6.
+- [x] 5.2 Run the stack as a component from `deploy/observability/`, with the pod-log receiver and `alertmanager.cluster.yml` (D9). Under slice 4 it needs: network policies for each part (the backend's and Traefik's OTLP egress to the collector, scraping each metrics port, Alertmanager's SMTP egress), its namespace `restricted` with a `LimitRange`, and the log collector, which reads host paths, as a listed exception in its own `privileged` namespace, held to its shape by admission as `local-path-storage` is. Verify: traces, logs and metrics arrive, no secret appears in a log, and the observability spec holds except the client trace context accepted in D6.
 - [ ] 5.3 Alert when no backup has succeeded for 26 hours. Verify: it fires and emails. Boundary work as in 2.7. Supersedes OT-001 4.1–4.4 with slice 4.
 
 ## 6. Slice 6: analytics (cut first)

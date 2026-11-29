@@ -564,12 +564,13 @@ Found:
   `tracing::error!("Validation error: {:?}", e)`, whose Debug form carries each
   failing field's value: a malformed reset code appeared in VictoriaLogs, and a
   failing password or email would too. No second-line rule can know such a
-  value. The backend's (main's) code, so compose has it too; not fixed here.
+  value. The backend's (main's) code, so compose has it too. Fixed on main
+  (81903e1: field names and a fixed rejection kind, never values).
 - **Health checks make traces.** The HTTP layer skips health routes, but
   `health_check` and `health_ready` carry their own `#[tracing::instrument]`,
   which, without a parent, start a trace each. The spec's "Health checks do not
   flood traces" fails wherever the backend runs; kubelet's probes make it worse
-  here. Also main's code.
+  here. Also main's code; fixed on main (55132ac).
 - **Grafana 13 updates its bundled plugins at start** from grafana.com
   (Tempo, Prometheus and the rest), unpinned; under a read-only root the update
   fails and leaves them unregistered. Here preinstall is off and the logs
@@ -579,6 +580,12 @@ Found:
   `receive-wal --reset` and a backup, as 4.2 found.
 - Traefik's spans stopped for about two minutes while Cilium restarted to leave
   audit mode, then resumed by themselves.
+
+Re-verified on 55132ac (main merged, images bumped): the same probes, plus a
+malformed email and a body that isn't JSON, left no value in logs or traces;
+the backend logged `fields=code:code`, `fields=email:email` and `kind=syntax`.
+No health trace in 3 minutes of kubelet's and the collector's probes, against
+about 15 a minute before. The spec holds but for D6's accepted trace context.
 
 ### What slice 4 changed for later slices
 
