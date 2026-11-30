@@ -19,7 +19,7 @@ groups:
       - alert: BackupNotSucceeding
         expr: |
           time() - max(last_over_time(backup_last_success_timestamp_seconds[14d]))
-            > 26 * 3600
+            > 3600
         labels:
           severity: page
         annotations:
