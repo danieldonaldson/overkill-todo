@@ -65,3 +65,7 @@ l2announcements:
 k8sClientRateLimit:
   qps: 10
   burst: 20
+
+# Network policies are logged, not enforced, while 5.3 tries the backup check's:
+# Hubble shows an AUDIT verdict for what enforcement would drop.
+policyAuditMode: true
