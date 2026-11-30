@@ -69,7 +69,7 @@ RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry \
 # It still runs non-root (uid 10001) so it passes a `restricted` PodSecurity namespace;
 # a dev overlay only needs to relax readOnlyRootFilesystem (so cargo can write
 # /app/target) and the probes/resources.
-FROM rust:1.100.0-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea AS dev
+FROM rust:1.100.0-bookworm@sha256:75d26c23c24cc6ea1cdabf0714a6bff8fd7bf3248716043fd7ae86dac7f41b94 AS dev
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential cmake perl pkg-config clang lld libssl-dev bash curl \
