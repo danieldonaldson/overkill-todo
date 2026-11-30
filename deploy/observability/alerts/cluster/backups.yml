@@ -1,0 +1,36 @@
+# vmalert rules only the cluster evaluates (OT-014 5.3), loaded by the
+# kustomization's alert-rules ConfigMap. Compose's vmalert loads
+# ../*.yml, which doesn't reach this directory: compose prod backs up with
+# pg_dump and emits no such metric, and must not be paged for it.
+# Unit tests: ../tests/cluster-backups.test.yml (`just obs-check`).
+#
+# backup_last_success_timestamp_seconds is the end of the newest finished base
+# backup in Garage, what a rebuild restores from, sent every 15 minutes by the
+# backup-check CronJob (deploy/k8s/overlays/local/backup-check.py); 0 when
+# Garage holds none.
+
+groups:
+  - name: backups
+    rules:
+      # Barman takes one daily at 03:00 UTC, so 26 hours is one missed with two
+      # hours' grace. last_over_time keeps the newest value for 14 days, so a
+      # check that stops reporting fires too, once its last backup is 26 hours
+      # old.
+      - alert: BackupNotSucceeding
+        expr: |
+          time() - max(last_over_time(backup_last_success_timestamp_seconds[14d]))
+            > 26 * 3600
+        labels:
+          severity: page
+        annotations:
+          summary: 'No base backup has reached object storage for {{ $value | humanizeDuration }} (threshold 26h)'
+
+      # The check has never reported (in 14 days): nothing says whether backups
+      # succeed. An hour lets a new cluster's first runs report.
+      - alert: BackupCheckNotReporting
+        expr: absent_over_time(backup_last_success_timestamp_seconds[14d])
+        for: 1h
+        labels:
+          severity: page
+        annotations:
+          summary: 'The backup check has not reported for an hour: backups are unmonitored'

@@ -74,6 +74,12 @@ cmd_check() {
   plugin=$(yq 'select(.kind == "Deployment") | .spec.template.spec.initContainers[0].args[0]' deploy/observability/k8s/grafana.yaml)
   [[ $plugin == "$(yq '.services.grafana-plugins.command[0]' compose.yaml)" ]] ||
     fail "Grafana's plugin step differs from compose.yaml's grafana-plugins"
+  # The backup check reads Garage with the plugin's own Barman (OT-014 5.3).
+  local check_image
+  check_image=$(yq 'select(.kind == "CronJob") | .spec.jobTemplate.spec.template.spec.containers[0].image' \
+    deploy/k8s/overlays/local/backup-check.yaml)
+  [[ $check_image == "ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar:$BARMAN_PLUGIN_VERSION@sha256:"* ]] ||
+    fail "the backup check runs $check_image, not the plugin's sidecar at $BARMAN_PLUGIN_VERSION by digest"
   ((failed == 0)) || exit 1
   echo "k8s-check: every manifest renders and matches its schema"
 }

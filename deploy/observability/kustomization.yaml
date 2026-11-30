@@ -54,7 +54,9 @@ configMapGenerator:
     files: [tempo/tempo.yaml]
   - name: alert-rules
     namespace: observability
-    files: [alerts/overkill-todo.yml]
+    # cluster/ holds what only the cluster can evaluate; compose's
+    # `-rule=/etc/alerts/*.yml` doesn't reach it.
+    files: [alerts/overkill-todo.yml, alerts/cluster/backups.yml]
   - name: alertmanager
     namespace: observability
     files: [alertmanager.yml=alertmanager/alertmanager.cluster.yml]

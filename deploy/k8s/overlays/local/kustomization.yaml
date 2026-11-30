@@ -8,6 +8,8 @@ resources:
   - issuer.yaml
   - object-store.yaml
   - network-policies.yaml
+  # Reads Garage for the newest backup, for BackupNotSucceeding (5.3).
+  - backup-check.yaml
   # The observability stack (D9), with postgres-monitoring-v1 and its other
   # secrets in deploy/secrets/local.
   - ../../../observability
@@ -21,6 +23,9 @@ images:
     newName: ghcr.io/danieldonaldson/overkill-todo/web
     digest: sha256:531df4c0760205431d5fd2892b48ab3a142406a4135a90382fe9b6c4e598a601 # 55132ac
 configMapGenerator:
+  - name: backup-check
+    namespace: overkill-todo
+    files: [backup-check.py]
   # Development mode off (D5); secrets are in backend-v2.
   - name: backend-config
     namespace: overkill-todo

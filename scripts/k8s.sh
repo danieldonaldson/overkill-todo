@@ -35,6 +35,8 @@ state=${XDG_STATE_HOME:-$HOME/.local/state}/overkill-todo/k8s
 age_key=${OVERKILL_CLUSTER_AGE_KEY:-$HOME/.config/overkill-todo/cluster.agekey}
 talos_secrets=deploy/secrets/local/talos.sops
 garage_secret=deploy/secrets/local/garage-s3.sops.yaml
+# Read-only, for the cluster's backup check (OT-014 5.3).
+garage_reader_secret=deploy/secrets/local/garage-s3-readonly.sops.yaml
 garage_container=$name-garage
 garage_volume=$name-garage
 garage_bucket=backups
@@ -86,6 +88,7 @@ preflight() {
   [[ -f $age_key ]] || problems+=("the cluster's age key is missing: $age_key")
   [[ -f $talos_secrets ]] || problems+=("$talos_secrets is missing")
   sops decrypt "$garage_secret" >/dev/null 2>&1 || problems+=("can't decrypt $garage_secret")
+  sops decrypt "$garage_reader_secret" >/dev/null 2>&1 || problems+=("can't decrypt $garage_reader_secret")
   sops decrypt "$barman_secret" >/dev/null 2>&1 || problems+=("can't decrypt $barman_secret")
   [[ ! -e $state/clusters/$name ]] || problems+=("a cluster (or part of one) exists: run \`just k8s-down\` first")
   [[ -z $(bridge) ]] || problems+=("$gateway is already in use on $(bridge)")
@@ -170,6 +173,12 @@ TOML
   garage bucket info "$garage_bucket" >/dev/null 2>&1 || garage bucket create "$garage_bucket" >/dev/null
   garage key info "$key_id" >/dev/null 2>&1 || garage key import --yes -n backups "$key_id" "$secret" >/dev/null
   garage bucket allow --read --write "$garage_bucket" --key "$key_id" >/dev/null
+  # The backup check's key reads, and only reads (`deny` takes back anything more).
+  key_id=$(sops_value "$garage_reader_secret" ACCESS_KEY_ID)
+  secret=$(sops_value "$garage_reader_secret" SECRET_ACCESS_KEY)
+  garage key info "$key_id" >/dev/null 2>&1 || garage key import --yes -n backup-check "$key_id" "$secret" >/dev/null
+  garage bucket allow --read "$garage_bucket" --key "$key_id" >/dev/null
+  garage bucket deny --write --owner "$garage_bucket" --key "$key_id" >/dev/null
   say "Garage is serving bucket $garage_bucket from the volume $garage_volume"
 }
 
