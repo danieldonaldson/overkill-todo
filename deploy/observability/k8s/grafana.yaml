@@ -30,12 +30,17 @@ spec:
         runAsGroup: 472
         seccompProfile: { type: RuntimeDefault }
       initContainers:
-        # The logs datasource, at compose's version, from grafana.com (its egress,
-        # network-policies.yaml) onto the data volume.
+        # Compose's grafana-plugins: the logs datasource at compose's version,
+        # from grafana.com (its egress, network-policies.yaml), and nothing else
+        # on the data volume, where a downloaded plugin would win over the image's.
         - name: plugins
           image: grafana/grafana
-          command: [grafana, cli, --pluginsDir, /var/lib/grafana/plugins]
-          args: [plugins, install, victoriametrics-logs-datasource, 0.33.1]
+          command: [/bin/sh, -ec]
+          args:
+            - >-
+              mkdir -p /var/lib/grafana/plugins &&
+              find /var/lib/grafana/plugins -mindepth 1 -maxdepth 1 ! -name victoriametrics-logs-datasource -exec rm -rf {} + &&
+              grafana cli --pluginsDir /var/lib/grafana/plugins plugins install victoriametrics-logs-datasource 0.33.1
           resources:
             limits: { memory: 128Mi }
           securityContext:

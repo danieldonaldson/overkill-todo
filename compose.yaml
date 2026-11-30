@@ -230,7 +230,10 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
       GF_ANALYTICS_REPORTING_ENABLED: 'false'
       GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
-      GF_PLUGINS_PREINSTALL_SYNC: victoriametrics-logs-datasource@0.33.1
+      # Grafana fetches no plugin at start: by default it replaces its bundled
+      # ones (Tempo, Prometheus, ...) with grafana.com's newest. grafana-plugins
+      # installs the one it needs, pinned.
+      GF_PLUGINS_PREINSTALL_DISABLED: 'true'
     volumes:
       - ./deploy/observability/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./deploy/observability/grafana/dashboards:/etc/grafana/dashboards:ro
@@ -239,7 +242,31 @@ services:
       - '127.0.0.1:${GRAFANA_PORT:-3000}:3000'
     # Grafana 13 was OOM-killed at 256m rendering Explore (measured, OT-001 slice 1).
     mem_limit: 512m
-    depends_on: [tempo, victorialogs, victoriametrics]
+    depends_on:
+      grafana-plugins:
+        condition: service_completed_successfully
+      tempo:
+        condition: service_started
+      victorialogs:
+        condition: service_started
+      victoriametrics:
+        condition: service_started
+
+  # Grafana's plugins, pinned: the logs datasource at this version, and nothing
+  # else on the data volume, where a downloaded plugin would win over the
+  # image's own. Runs before every Grafana start; a version that doesn't exist
+  # stops Grafana starting. The cluster does the same (deploy/observability).
+  grafana-plugins:
+    profiles: ['observability']
+    image: grafana/grafana:13.2.5@sha256:9f7aa1e1e3246aade5792d35a738049f7f32f89cd51d1956cf426a4e86268a84
+    entrypoint: [/bin/sh, -ec]
+    command:
+      - >-
+        mkdir -p /var/lib/grafana/plugins &&
+        find /var/lib/grafana/plugins -mindepth 1 -maxdepth 1 ! -name victoriametrics-logs-datasource -exec rm -rf {} + &&
+        grafana cli --pluginsDir /var/lib/grafana/plugins plugins install victoriametrics-logs-datasource 0.33.1
+    volumes:
+      - grafana-data:/var/lib/grafana
 
   # ---- analytics (profile `analytics`, OT-005) --------------------------
   # Umami with its own Postgres: separate from the product database and not in

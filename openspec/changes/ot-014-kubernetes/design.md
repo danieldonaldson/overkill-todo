@@ -574,8 +574,12 @@ Found:
 - **Grafana 13 updates its bundled plugins at start** from grafana.com
   (Tempo, Prometheus and the rest), unpinned; under a read-only root the update
   fails and leaves them unregistered. Here preinstall is off and the logs
-  plugin is installed at compose's version by an init container. Compose's
-  Grafana still updates them.
+  plugin is installed at compose's version by an init container. Then pinned
+  in compose too, at the operator's request (2026-11-30): downloaded plugins
+  on the data volume win over the image's even with preinstall off, so both
+  remove all but the pinned plugin before Grafana starts (compose's
+  `grafana-plugins`, the cluster's init container; `k8s-check` keeps them
+  equal). Grafana then runs exactly the image's plugins plus that one.
 - An ungraceful host restart forked the restore at Barman's exact position:
   `receive-wal --reset` and a backup, as 4.2 found.
 - Traefik's spans stopped for about two minutes while Cilium restarted to leave

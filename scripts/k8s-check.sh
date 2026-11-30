@@ -71,8 +71,9 @@ cmd_check() {
     grep -qF "image: $image" compose.yaml || fail "deploy/observability runs $image, which compose.yaml doesn't"
   done < <(yq '.images[] | .name + ":" + .newTag + "@" + .digest' deploy/observability/kustomization.yaml)
   local plugin
-  plugin=$(yq 'select(.kind == "Deployment") | .spec.template.spec.initContainers[0].args | .[2] + "@" + .[3]' deploy/observability/k8s/grafana.yaml)
-  grep -qF "GF_PLUGINS_PREINSTALL_SYNC: $plugin" compose.yaml || fail "Grafana's plugin $plugin differs from compose.yaml's"
+  plugin=$(yq 'select(.kind == "Deployment") | .spec.template.spec.initContainers[0].args[0]' deploy/observability/k8s/grafana.yaml)
+  [[ $plugin == "$(yq '.services.grafana-plugins.command[0]' compose.yaml)" ]] ||
+    fail "Grafana's plugin step differs from compose.yaml's grafana-plugins"
   ((failed == 0)) || exit 1
   echo "k8s-check: every manifest renders and matches its schema"
 }
