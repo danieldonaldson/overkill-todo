@@ -4,13 +4,14 @@ A local single-node cluster that ArgoCD fills from Git (OT-014). It sits beside
 `../compose/`, which stays the way to run the app locally and has its own
 production override. Which one production uses is not decided.
 
-> **Status:** slice 4 done. The app runs at https://todo.k8s.test with
+> **Status:** slice 5 done. The app runs at https://todo.k8s.test with
 > development mode off. The database runs three instances; a streaming Barman
 > server on the host backs it up, with a copy in Garage, and a rebuild restores
 > it with nothing by hand (drilled with the VM killed: every confirmed row back,
 > about 11 minutes). Every pod is default deny on the network, `restricted`
 > unless listed, and memory-limited; the edge meets the compose edge contract.
-> Observability arrives in slice 5.
+> Compose's observability stack runs beside it, and an alert emails the
+> operator when no backup has reached Garage for 26 hours.
 
 ```
 cluster/apps/      ArgoCD Applications; root.yaml owns them all, itself included
@@ -127,6 +128,19 @@ has no route; user `admin`:
 ```bash
 kubectl -n observability port-forward svc/grafana 3000   # http://localhost:3000
 kubectl -n observability get secret grafana-admin-v1 -o jsonpath='{.data.password}' | base64 -d
+```
+
+Backups are Barman's, on the host, so the cluster checks them from outside: the
+`backup-check` CronJob (`overlays/local/backup-check.py`) reads Garage every 15
+minutes with a read-only key and reports when the newest finished base backup
+ended. `BackupNotSucceeding` emails when that is over 26 hours ago, and
+`BackupCheckNotReporting` when the check has never reported for an hour. Their
+rules are in `../observability/alerts/cluster/`, which compose doesn't load. To
+run the check now:
+
+```bash
+kubectl -n overkill-todo create job --from=cronjob/backup-check backup-check-now
+kubectl -n overkill-todo logs job/backup-check-now
 ```
 
 ## What is not in Git

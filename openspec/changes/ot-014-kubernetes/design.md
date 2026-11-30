@@ -591,6 +591,63 @@ the backend logged `fields=code:code`, `fields=email:email` and `kind=syntax`.
 No health trace in 3 minutes of kubelet's and the collector's probes, against
 about 15 a minute before. The spec holds but for D6's accepted trace context.
 
+### Slice 5, the backup alert (5.3, 2026-11-30)
+
+Backups are taken outside the cluster (D7a), so nothing in it knew when one
+succeeded, and the backend's job metrics don't cover them. "Succeeded" means a
+finished base backup in Garage, what a rebuild restores from, not Barman's
+local copy: an upload hook failing, or Garage down, counts as failing.
+
+Built (chosen with the operator over the host's Barman serving a metric, which
+sees only its own side and needs a listener on the host): a CronJob,
+`backup-check` in the local overlay, every 15 minutes. It runs the barman-cloud
+plugin's sidecar image at `BARMAN_PLUGIN_VERSION`, by digest (`k8s-check` holds
+it there), whose Barman reads the catalog the plugin restores from. The image
+has no shell, so the check is a short Python script on Barman's own catalog
+(its `end_time` carries a zone; the CLI's list prints local ctime). It sends
+one gauge, `backup.last_success_timestamp` (0 with no finished backup), to
+the collector over OTLP/HTTP JSON with no SDK. It reads Garage with a key of
+its own that can only read the bucket (`garage-s3-readonly-v1`; `k8s.sh`
+imports it, allows read and denies the rest): writes and deletes were refused.
+Its policies, both directions including the collector's side, are beside it,
+so the stack doesn't know it.
+
+The rules (`BackupNotSucceeding` at 26 hours on `last_over_time(…[14d])`, so a
+check that goes quiet still fires once its last backup is that old;
+`BackupCheckNotReporting` when it never reported for an hour) are in
+`alerts/cluster/`, loaded only by the cluster's `alert-rules` ConfigMap:
+compose's vmalert loads `alerts/*.yml`, and compose prod backs up with
+`pg_dump` and emits no such metric. vmalert-tool tests cover daily backups
+(quiet), 26 hours (quiet at exactly 26 h, fires 30 s later), a silent check,
+an empty bucket and a check that never reports; mutated expectations fail.
+
+Verified: policies under audit mode, every flow of the check allowed, no
+AUDIT verdict; then enforced, and the scheduled run succeeded. The value in
+VictoriaMetrics matched Barman's newest backup (03:00:32 UTC). With the
+threshold lowered to an hour by a temporary commit (reverted), the alert fired
+(the newest backup 17 h 50 m old) and Alertmanager sent one email, none
+failed; the operator saw it in Ethereal. Back at 26 hours, both rules inactive.
+
+Supersedes OT-001 4.1–4.4 (its Kubernetes observability, never built; OT-001
+is archived and left as it is): 5.2 and slice 4 did what they asked, here,
+with the policies, secrets from SOPS and checks in `just ci`.
+
+### What slice 5 changed for later slices
+
+- A new workload's telemetry needs a policy both ways: its egress to the
+  collector, and the collector's ingress from it (a separate policy in
+  `observability` is fine; policies add up).
+- The stack's images, and Grafana's one pinned plugin, must match compose's;
+  `k8s-check` enforces both. Grafana runs only its image's plugins plus that
+  one.
+- `observability-logs` is the second `privileged` exception, held to its
+  shape by admission like `local-path-storage`.
+- A rule only the cluster can evaluate goes in `alerts/cluster/`, with its
+  tests in `alerts/tests/`; anything in `alerts/*.yml` also pages compose.
+- Health routes start no trace, and rejected input is logged by field name
+  only (main's fixes, 55132ac and 81903e1): a new probe or extractor keeps
+  both.
+
 ### What slice 4 changed for later slices
 
 - Every new pod reaches nothing but DNS until a policy allows it, in both
