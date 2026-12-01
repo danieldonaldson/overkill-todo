@@ -69,7 +69,10 @@ from. Barman is pinned to the barman-cloud plugin's Barman version
 
 A new cluster restores from the newest backup in Garage, so a rebuild needs
 nothing by hand. `k8s-up` first copies the WAL file Barman was still receiving
-into Garage, so the restore includes everything Barman got. With no backup the
+into Garage, so the restore includes everything Barman got. When that file
+was a finished segment, the restored database starts a new timeline exactly
+where it ends, and Barman follows it there by itself (`barman-run:` in `docker
+logs overkill-todo-barman`), losing no WAL. With no backup the
 database doesn't start, rather than starting empty: `k8s-status` shows it stuck
 at "Setting up primary", its recovery pods failing with "no target backup found".
 

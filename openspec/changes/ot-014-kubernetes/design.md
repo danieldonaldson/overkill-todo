@@ -692,8 +692,38 @@ Verified:
 - A lost analytics database: `umami-db` deleted, ArgoCD recreated it, and
   `analytics-init` brought Umami and the site back.
 
+### Barman stranded at the fork, fixed for good (2026-12-01)
+
+The third time (after 4.2 and 5.2): after a graceful `k8s-down` and `k8s-up`,
+Barman stopped streaming, and `BackupNotSucceeding` fired at 41 hours. Cause,
+found by running `pg_receivewal` by hand: `k8s-up` copies Barman's newest
+finished segment to Garage, so the restore replays all of it and promotes
+timeline 16 exactly at its end (0/84000000). Barman resumes there on timeline
+15. Postgres answers a `START_REPLICATION` at a timeline's exact end with the
+next timeline at once, without entering streaming, and `pg_receivewal` treats
+any answer but streaming as an error with no message (`could not send
+replication command "START_REPLICATION": `). The server logs nothing. Barman
+retries every 30 s, for ever. A fork mid-segment (3.12's VM kill) streams fine.
+
+The earlier fix by hand, `receive-wal --reset` and a backup, skips WAL: reset
+starts at the server's current position, so WAL from the fork to then never
+reaches Garage, and without the backup a rebuild would restore only to the
+gap. Instead, Barman's loop (`deploy/k8s/barman/run.sh`) checks each turn
+whether its newest streaming file is a finished segment that the server's
+timeline history (`TIMELINE_HISTORY` over a replication connection) says ends
+its timeline. If so, it writes the empty `.partial` that `--reset` would, but
+for the child timeline at the fork. Tried by hand first in a scratch
+directory: streaming started on timeline 16 at 0/84000000 and fetched every
+segment since. Left alone: a finished segment not at a fork, a `.partial`, a
+segment on the current timeline. Deployed: Barman resumed on 16 at the fork,
+archived the old segment, caught up with no gap; a backup at 20:38 reached
+Garage, the backup check read it, and the alert resolved.
+
 ### What slice 6 changed for later slices
 
+- Barman follows a restore's new timeline by itself when it forks at
+  Barman's position (the graceful-down case): slice 7's rebuild shouldn't
+  need `--reset`.
 - A rebuild (slice 7) starts analytics empty: run `./scripts/k8s.sh
   analytics-init` after it. Visit counts before it are gone, by design.
 - A database added to the cluster needs its namespace in the CNPG operator's
@@ -733,8 +763,9 @@ Verified:
   OTLP collector (slice 5) must be added to it.
 - Images by digest everywhere the cluster runs something unreviewed; tags move.
 - A graceful `k8s-down` leaves Barman holding a finished segment, not a
-  `.partial`; `k8s-up` now copies either. After any restore that forks before
-  Barman's position, `barman receive-wal --reset` and a backup.
+  `.partial`; `k8s-up` now copies either. A restore that forks exactly at
+  Barman's position is followed by Barman itself (2026-12-01); one that forks
+  before it still needs `barman receive-wal --reset` and a backup.
 - Umami's route (slice 6) is two `Exact` Ingress paths with the
   `traefik-umami@kubernetescrd` middleware, reading `X-Forwarded-For`.
 

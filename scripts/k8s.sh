@@ -231,6 +231,7 @@ CONF
     -e AWS_ACCESS_KEY_ID="$(garage_value ACCESS_KEY_ID)" \
     -e AWS_SECRET_ACCESS_KEY="$(garage_value SECRET_ACCESS_KEY)" \
     -e AWS_DEFAULT_REGION="$(garage_value REGION)" \
+    -e STREAMING_CONNINFO="host=$db_host_ip user=barman sslmode=require" \
     -e BARMAN_SERVER="$barman_server" -e GARAGE_URL="http://$gateway:3900" -e GARAGE_DEST="$dest" \
     -e RETENTION="RECOVERY WINDOW OF 14 DAYS" \
     -v "$state/barman.conf:/etc/barman.conf:ro" -v "$barman_volume:/var/lib/barman" \
