@@ -4,14 +4,15 @@ A local single-node cluster that ArgoCD fills from Git (OT-014). It sits beside
 `../compose/`, which stays the way to run the app locally and has its own
 production override. Which one production uses is not decided.
 
-> **Status:** slice 5 done. The app runs at https://todo.k8s.test with
+> **Status:** slice 6 done. The app runs at https://todo.k8s.test with
 > development mode off. The database runs three instances; a streaming Barman
 > server on the host backs it up, with a copy in Garage, and a rebuild restores
 > it with nothing by hand (drilled with the VM killed: every confirmed row back,
 > about 11 minutes). Every pod is default deny on the network, `restricted`
 > unless listed, and memory-limited; the edge meets the compose edge contract.
 > Compose's observability stack runs beside it, and an alert emails the
-> operator when no backup has reached Garage for 26 hours.
+> operator when no backup has reached Garage for 26 hours. Web analytics
+> (Umami) runs on its own database, which is never backed up.
 
 ```
 cluster/apps/      ArgoCD Applications; root.yaml owns them all, itself included
@@ -143,6 +144,44 @@ kubectl -n overkill-todo create job --from=cronjob/backup-check backup-check-now
 kubectl -n overkill-todo logs job/backup-check-now
 ```
 
+## Analytics
+
+Compose's Umami (`../analytics/kustomization.yaml`, design.md D9) in the
+`analytics` namespace. Only `/stats/script.js` and `/stats/api/send` are routed,
+through Traefik's `umami` middleware; Umami reads the client address from
+`X-Forwarded-For`, which Traefik sets to the connection's. Its database,
+`umami-db`, has no backups, so analytics never reaches the account backups; a
+rebuild starts it empty. After any new analytics database:
+
+```bash
+./scripts/k8s.sh analytics-init   # admin password from umami-admin-v1, and the site; safe to repeat
+```
+
+The site's ID is pinned in `overlays/local` (`PUBLIC_UMAMI_WEBSITE_ID`), so the
+web needs no change. The admin UI has no route; user `admin`:
+
+```bash
+kubectl -n analytics port-forward svc/umami 3001:3000   # http://localhost:3001
+kubectl -n analytics get secret umami-admin-v1 -o jsonpath='{.data.password}' | base64 -d
+```
+
+The `analytics-retention` CronJob deletes data older than 90 days at 04:30 UTC
+(`../analytics/retention.sql`, compose's) and reports success to
+VictoriaMetrics; `AnalyticsRetentionNotSucceeding` emails after two days
+without. To run it now:
+`kubectl -n analytics create job retention-now --from=cronjob/analytics-retention`.
+
+To check the client address through the edge, the host needs a second address
+on the bridge (`sudo ip addr add 10.5.0.250/32 dev <bridge>`, the one holding
+10.5.0.1), then, with Umami port-forwarded as above:
+
+```bash
+SOURCE_A=10.5.0.1 SOURCE_B=10.5.0.250 CURL_CA_BUNDLE=deploy/k8s/local-ca.crt \
+  UMAMI_URL=http://localhost:3001 UMAMI_PASSWORD=<as above> \
+  ANALYTICS_PG_DUMP='kubectl -n analytics exec umami-db-1 -c postgres -- pg_dump -d umami --data-only' \
+  ./scripts/check-analytics-visitors.sh https://todo.k8s.test
+```
+
 ## What is not in Git
 
 `k8s-up` does by hand only what ArgoCD can't: the Talos machine config (from
@@ -218,6 +257,6 @@ Reverting only the policy commit leaves files encrypted to a removed key, and
 ## More
 
 - Design and measurements: `openspec/changes/ot-014-kubernetes/design.md`
-- Web analytics (Umami, OT-005) is compose-only until slice 6; its edge must meet
-  the [edge contract](../compose/README.md#edge-contract).
+- Web analytics (Umami, OT-005): [Analytics](#analytics); any edge in front of it
+  must meet the [edge contract](../compose/README.md#edge-contract).
 - The same stack in the cloud: `~/Work/dev-workflows/runbooks/`

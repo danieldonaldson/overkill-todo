@@ -632,6 +632,78 @@ Supersedes OT-001 4.1–4.4 (its Kubernetes observability, never built; OT-001
 is archived and left as it is): 5.2 and slice 4 did what they asked, here,
 with the policies, secrets from SOPS and checks in `just ci`.
 
+### Slice 6, analytics (6.1, 2026-12-01)
+
+Built as D9 says: `deploy/analytics/` is a component the local overlay lists,
+in its own `restricted` namespace. Umami runs compose's image by digest
+(`k8s-check` compares it) with compose's settings, but for
+`CLIENT_IP_HEADER=x-forwarded-for`: Traefik trusts no forwarded header, so that
+is the connection's address (4.4). Read-only root filesystem, non-root, two
+small `emptyDir`s. Its Ingress is the two `Exact` paths with
+`traefik-umami@kubernetescrd`, under the app's host with its own certificate
+(the app's is in another namespace). `umami-db` is a one-instance CNPG cluster
+with no plugin, no WAL archiving and no ScheduledBackup; Umami's
+`DATABASE_URL` is the `uri` of the Secret CNPG generates, so the database has
+no SOPS secret. `umami-v1` (`APP_SECRET`) and `umami-admin-v1` are.
+
+A database nobody backs up comes back empty from any rebuild, with Umami's
+default `admin`/`umami` and no site, and Umami migrates only as it starts. So
+(chosen with the operator over compose's by-hand setup) the site's ID is
+pinned in `web-config`, and `./scripts/k8s.sh analytics-init` makes any
+database match it: it restarts Umami if the schema is missing, sets the admin
+password from `umami-admin-v1`, and creates the site with that ID (3.5.0's
+create-website API takes one). Idempotent. Its first live run found that a
+password change ends the session, and that an unknown site is a 200 with a
+null body, not a 404; both fixed.
+
+Retention is compose's script and SQL, run by a daily CronJob (04:30 UTC) on
+the database's own image: `retention.sh --once` runs the SQL once, pushes the
+metric only on success, and fails the Job if either fails. Compose's loop is
+unchanged. `AnalyticsRetentionNotSucceeding` was already loaded by the
+cluster and takes `last_over_time(…[14d])`, so one push a day is enough.
+
+Policies: Traefik → Umami (both sides), Umami → its database, retention → the
+database and VictoriaMetrics (with VictoriaMetrics' side in `observability`),
+the CNPG operator → the instance's status port (its namespace list in
+`cluster/policies`), the instance → the API server. Under audit mode the only
+AUDIT verdicts were Umami's start reaching three public addresses on 443:
+`checkpoint.prisma.io`, Prisma's CLI telemetry from the migration Umami runs,
+which `DISABLE_TELEMETRY` doesn't cover. `CHECKPOINT_DISABLE=1`, in compose
+too; then none, with every path exercised (Umami's start, a new database from
+nothing, retention, the visitor check). Enforced.
+
+Verified:
+
+- Client address: `check-analytics-visitors.sh` sends from two of the host's
+  own addresses (10.5.0.1, and 10.5.0.250 added to the bridge for the test;
+  `SOURCE_A`/`SOURCE_B`), every request forging `X-Forwarded-For` and
+  `X-Analytics-Client-IP` alike. 3 page views from 2 Visitors, so the forged
+  header was overwritten and the real one arrived; no address in a dump of
+  the database. Again under enforcement.
+- Routes: `/stats/script.js` 200, `/stats/api/send` routed to Umami;
+  `/stats/`, `/stats/login`, `/stats/api`, `/stats/script.jsx`,
+  `/stats/api/send/x` 404. The web's `config.js` carries the site ID.
+- Retention: an event and session 91 days old deleted, 89 days old kept; the
+  metric in VictoriaMetrics (age about 0 s) and the alert's expression false.
+- No analytics in the account backups: Garage's bucket holds only
+  `overkill-todo-db/`, Barman knows only that server, no Cluster has a backup
+  plugin or ScheduledBackup, and the backed-up database has no `umami`
+  database or role.
+- A lost analytics database: `umami-db` deleted, ArgoCD recreated it, and
+  `analytics-init` brought Umami and the site back.
+
+### What slice 6 changed for later slices
+
+- A rebuild (slice 7) starts analytics empty: run `./scripts/k8s.sh
+  analytics-init` after it. Visit counts before it are gone, by design.
+- A database added to the cluster needs its namespace in the CNPG operator's
+  egress list (`cluster/policies/cnpg-system.yaml`), and Traefik's egress
+  names every backend it routes to.
+- An image's start-up can phone home through a dependency its own switches
+  don't cover (Prisma here): audit mode is what finds it.
+- VictoriaMetrics hides the newest 30 s from queries (`-search.latencyOffset`):
+  a check straight after a push sees nothing yet.
+
 ### What slice 5 changed for later slices
 
 - A new workload's telemetry needs a policy both ways: its egress to the
