@@ -33,6 +33,13 @@ spec:
             app.kubernetes.io/name: web
       toPorts:
         - ports: [{ port: '8080', protocol: TCP }]
+    # Umami's two public paths (deploy/analytics; it admits only Traefik).
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: analytics
+            app.kubernetes.io/name: umami
+      toPorts:
+        - ports: [{ port: '3000', protocol: TCP }]
     # Its spans, over OTLP/gRPC (deploy/observability; the collector admits it).
     - toEndpoints:
         - matchLabels:

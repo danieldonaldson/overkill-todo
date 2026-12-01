@@ -1,0 +1,29 @@
+# Web analytics (Umami, OT-005) on Kubernetes (OT-014 D9), from the same files
+# as compose: an overlay lists this directory under `resources` and sets the
+# Ingress's host and TLS. Every resource sets its namespace (D12): `analytics`,
+# and `observability` for VictoriaMetrics' side of the retention metric.
+#
+# Umami's database has no backups (D9): losing it loses at most 90 days of
+# visit counts, and keeps analytics out of the account backups entirely.
+# `./scripts/k8s.sh analytics-init` sets the admin password and creates the
+# site after a new database.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: analytics
+resources:
+  - k8s/namespace.yaml
+  - k8s/database.yaml
+  - k8s/umami.yaml
+  - k8s/retention.yaml
+  - k8s/network-policies.yaml
+# compose.yaml's images and digests (`just k8s-check` compares them).
+images:
+  - name: ghcr.io/umami-software/umami
+    newTag: 3.5.0
+    digest: sha256:b64f40400d77bcadd39cf5c62a1e368c99524ca442024f96e1133355a19a5dbc
+configMapGenerator:
+  - name: analytics-retention
+    namespace: analytics
+    files: [retention.sh, retention.sql]

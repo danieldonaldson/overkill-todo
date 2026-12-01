@@ -65,11 +65,13 @@ cmd_check() {
   pinned cert-manager "$CERT_MANAGER_VERSION"
   pinned traefik "$TRAEFIK_CHART_VERSION"
   pinned barman-cloud "$BARMAN_PLUGIN_CHART_VERSION"
-  # The observability stack runs compose's images (OT-014 D9).
-  local image
-  while read -r image; do
-    grep -qF "image: $image" compose.yaml || fail "deploy/observability runs $image, which compose.yaml doesn't"
-  done < <(yq '.images[] | .name + ":" + .newTag + "@" + .digest' deploy/observability/kustomization.yaml)
+  # The observability stack and analytics run compose's images (OT-014 D9).
+  local image component
+  for component in observability analytics; do
+    while read -r image; do
+      grep -qF "image: $image" compose.yaml || fail "deploy/$component runs $image, which compose.yaml doesn't"
+    done < <(yq '.images[] | .name + ":" + .newTag + "@" + .digest' "deploy/$component/kustomization.yaml")
+  done
   local plugin
   plugin=$(yq 'select(.kind == "Deployment") | .spec.template.spec.initContainers[0].args[0]' deploy/observability/k8s/grafana.yaml)
   [[ $plugin == "$(yq '.services.grafana-plugins.command[0]' compose.yaml)" ]] ||

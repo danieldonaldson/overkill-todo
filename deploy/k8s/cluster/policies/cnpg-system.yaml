@@ -24,7 +24,11 @@ spec:
     # Every database's instances; add a namespace here with its cluster.
     - toEndpoints:
         - matchExpressions:
-            - { key: k8s:io.kubernetes.pod.namespace, operator: In, values: [overkill-todo] }
+            - {
+                key: k8s:io.kubernetes.pod.namespace,
+                operator: In,
+                values: [overkill-todo, analytics],
+              }
             - { key: cnpg.io/cluster, operator: Exists }
       toPorts:
         - ports: [{ port: '8000', protocol: TCP }]

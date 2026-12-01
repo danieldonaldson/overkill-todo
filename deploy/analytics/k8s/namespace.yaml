@@ -1,0 +1,25 @@
+# Analytics' own namespace (OT-014 D12): its database's generated Secret is
+# readable only here, and nothing of the app's is.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: analytics
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+  annotations:
+    argocd.argoproj.io/sync-wave: '-2'
+    argocd.argoproj.io/sync-options: Prune=false
+---
+# A memory limit for any container that sets none (D12); every one here does.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: default-memory
+  namespace: analytics
+  annotations:
+    argocd.argoproj.io/sync-wave: '-2'
+spec:
+  limits:
+    - type: Container
+      default: { memory: 256Mi }
+      defaultRequest: { memory: 64Mi }

@@ -9,6 +9,8 @@
 #   k8s.sh garage  (re)start Garage, the backups' storage (up does this)
 #   k8s.sh barman  (re)start the Barman server that backs up the database (up does this)
 #   k8s.sh db-init first run only: an empty database, refused if any backup exists
+#   k8s.sh analytics-init  after a new analytics database: Umami's admin password
+#                  and the site the web reports to; safe to repeat
 #
 # Runs as you; only the VM, its network and one firewall rule need sudo, and each
 # such command is printed first. State is in $XDG_STATE_HOME/overkill-todo/k8s;
@@ -454,8 +456,58 @@ cmd_db_init() {
   say "the database is empty; Barman's first backup follows within minutes (just k8s-status)"
 }
 
+# Umami's database has no backups (D9), so a new one starts with Umami's
+# default admin/umami and no site. This sets the admin password from
+# umami-admin-v1 and creates the site with the ID the web is configured with
+# (overlays/local web-config), through a port-forward: the admin API isn't
+# routed. Nothing secret is printed or put on a command line.
+cmd_analytics_init() {
+  [[ -f $KUBECONFIG ]] || die "no cluster: run \`just k8s-up\` first"
+  local site password port pf token status
+  site=$(kubectl kustomize deploy/k8s/overlays/local |
+    yq 'select(.kind == "ConfigMap" and .metadata.name == "web-config*") | .data.PUBLIC_UMAMI_WEBSITE_ID')
+  [[ $site =~ ^[0-9a-f-]{36}$ ]] || die "overlays/local sets no PUBLIC_UMAMI_WEBSITE_ID"
+  password=$(kubectl -n analytics get secret umami-admin-v1 -o jsonpath='{.data.password}' | base64 -d)
+  [[ -n $password ]] || die "secret analytics/umami-admin-v1 is missing or empty"
+  kubectl -n analytics rollout status deploy/umami --timeout=300s >/dev/null
+  port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+  kubectl -n analytics port-forward svc/umami "$port:3000" >/dev/null &
+  pf=$!
+  # shellcheck disable=SC2064 # expand now: pf is local
+  trap "kill $pf 2>/dev/null" EXIT
+  local umami=http://127.0.0.1:$port
+  for _ in {1..30}; do curl -fsS "$umami/api/heartbeat" >/dev/null 2>&1 && break; sleep 1; done
+  login() { # password on stdin; prints the token, or nothing
+    jq -Rn '{username: "admin", password: input}' |
+      curl -sS "$umami/api/auth/login" -H 'content-type: application/json' --data-binary @- | jq -r '.token // empty'
+  }
+  token=$(login <<<"$password")
+  if [[ -z $token ]]; then
+    token=$(login <<<umami)
+    [[ -n $token ]] || die "Umami accepts neither umami-admin-v1's password nor the default: changed by hand?"
+    jq -n --arg new "$password" '{currentPassword: "umami", newPassword: $new}' |
+      curl -fsS "$umami/api/me/password" -H "authorization: Bearer $token" \
+        -H 'content-type: application/json' --data-binary @- >/dev/null ||
+      die "couldn't change Umami's default admin password"
+    say "admin password set from umami-admin-v1"
+  fi
+  status=$(curl -sS -o /dev/null -w '%{http_code}' "$umami/api/websites/$site" -H "authorization: Bearer $token")
+  case $status in
+    200) say "site $site exists" ;;
+    404)
+      jq -n --arg id "$site" --arg domain "$app_host" '{id: $id, name: "Overkill Todo (local cluster)", domain: $domain}' |
+        curl -fsS "$umami/api/websites" -H "authorization: Bearer $token" \
+          -H 'content-type: application/json' --data-binary @- >/dev/null ||
+        die "couldn't create site $site"
+      say "site $site created"
+      ;;
+    *) die "Umami answered $status for site $site" ;;
+  esac
+}
+
 case ${1:-} in
   up | down | status | env | hosts | garage | barman) "cmd_$1" ;;
   db-init) cmd_db_init ;;
-  *) sed -n '2,16s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+  analytics-init) cmd_analytics_init ;;
+  *) sed -n '2,18s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
 esac
