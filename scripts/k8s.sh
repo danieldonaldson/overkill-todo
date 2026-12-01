@@ -469,6 +469,13 @@ cmd_analytics_init() {
   [[ $site =~ ^[0-9a-f-]{36}$ ]] || die "overlays/local sets no PUBLIC_UMAMI_WEBSITE_ID"
   password=$(kubectl -n analytics get secret umami-admin-v1 -o jsonpath='{.data.password}' | base64 -d)
   [[ -n $password ]] || die "secret analytics/umami-admin-v1 is missing or empty"
+  kubectl -n analytics wait --for=condition=Ready cluster/umami-db --timeout=300s >/dev/null
+  # Umami migrates only as it starts: against a database newer than it, restart it.
+  if [[ $(kubectl -n analytics exec umami-db-1 -c postgres -- psql -X -At -d umami \
+    -c "select to_regclass('public.website') is null") == t ]]; then
+    say "the analytics database has no schema: restarting Umami to create it"
+    kubectl -n analytics rollout restart deploy/umami >/dev/null
+  fi
   kubectl -n analytics rollout status deploy/umami --timeout=300s >/dev/null
   port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
   kubectl -n analytics port-forward svc/umami "$port:3000" >/dev/null &
@@ -490,18 +497,26 @@ cmd_analytics_init() {
         -H 'content-type: application/json' --data-binary @- >/dev/null ||
       die "couldn't change Umami's default admin password"
     say "admin password set from umami-admin-v1"
+    # The change ends the session.
+    token=$(login <<<"$password")
+    [[ -n $token ]] || die "Umami doesn't accept the password it was just given"
   fi
-  status=$(curl -sS -o /dev/null -w '%{http_code}' "$umami/api/websites/$site" -H "authorization: Bearer $token")
-  case $status in
-    200) say "site $site exists" ;;
-    404)
+  # An unknown site is a 200 with a null body, not a 404.
+  local body
+  body=$(curl -sS -w '\n%{http_code}' "$umami/api/websites/$site" -H "authorization: Bearer $token")
+  status=${body##*$'\n'}
+  body=${body%$'\n'*}
+  [[ $status == 200 ]] || die "Umami answered $status for site $site"
+  case $(jq -r '.id // empty' <<<"$body") in
+    "$site") say "site $site exists" ;;
+    '')
       jq -n --arg id "$site" --arg domain "$app_host" '{id: $id, name: "Overkill Todo (local cluster)", domain: $domain}' |
         curl -fsS "$umami/api/websites" -H "authorization: Bearer $token" \
           -H 'content-type: application/json' --data-binary @- >/dev/null ||
         die "couldn't create site $site"
       say "site $site created"
       ;;
-    *) die "Umami answered $status for site $site" ;;
+    *) die "Umami answered a different site for $site" ;;
   esac
 }
 
