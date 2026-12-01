@@ -311,6 +311,9 @@ services:
       SALT_ROTATION: month
       DISABLE_TELEMETRY: '1'
       DISABLE_UPDATES: '1'
+      # Prisma's own telemetry (checkpoint.prisma.io), from the migration Umami
+      # runs as it starts; DISABLE_TELEMETRY doesn't cover it.
+      CHECKPOINT_DISABLE: '1'
     ports:
       - '127.0.0.1:${UMAMI_PORT:-3001}:3000'
     healthcheck:

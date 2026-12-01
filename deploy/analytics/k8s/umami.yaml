@@ -38,6 +38,9 @@ spec:
             - { name: SALT_ROTATION, value: month }
             - { name: DISABLE_TELEMETRY, value: '1' }
             - { name: DISABLE_UPDATES, value: '1' }
+            # Prisma's own telemetry (checkpoint.prisma.io), from the migration
+            # Umami runs as it starts; DISABLE_TELEMETRY doesn't cover it.
+            - { name: CHECKPOINT_DISABLE, value: '1' }
             - { name: HOME, value: /tmp }
           readinessProbe:
             httpGet: { path: /api/heartbeat, port: http }
