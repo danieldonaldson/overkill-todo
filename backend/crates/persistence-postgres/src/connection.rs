@@ -30,13 +30,17 @@ impl Database {
 
     /// Runs pending migrations from the migrations directory.
     ///
+    /// Migrations this binary doesn't know are ignored, not an error: after a
+    /// rollback the previous image runs against the newer schema, which the
+    /// expand/contract policy (`migrations/README.md`) keeps compatible. A
+    /// known migration whose file changed still fails.
+    ///
     /// # Errors
-    /// Returns an error if a migration fails.
+    /// Returns an error if a migration fails or an applied one was edited.
     pub async fn run_migrations(&self) -> Result<(), DatabaseError> {
-        sqlx::migrate!("../../migrations")
-            .run(&self.pool)
-            .await
-            .map_err(DatabaseError::new)
+        let mut migrator = sqlx::migrate!("../../migrations");
+        migrator.set_ignore_missing(true);
+        migrator.run(&self.pool).await.map_err(DatabaseError::new)
     }
 
     /// Creates a [`Database`] from an existing pool (for testing).

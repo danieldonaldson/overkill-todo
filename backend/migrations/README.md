@@ -52,6 +52,15 @@ Never collapse a breaking change into one migration just because it is fewer
 files. The overlap window is short but real, and the whole point of the surge
 strategy is that nobody sees an error during a deploy.
 
+## Rolling an image back: the old binary ignores newer migrations
+
+Reverting a deploy runs the previous image against the schema the newer one
+migrated. At startup the backend migrates with `ignore_missing` on
+(`persistence-postgres/src/connection.rs`), so a migration it doesn't know is
+skipped rather than refusing to start (sqlx's default, `VersionMissing`). That
+is safe only because every migration is backward-compatible (above). A known
+migration whose file was edited still stops startup.
+
 ## Naming: UTC timestamp prefixes
 
 The old chain used sequential numeric prefixes (`001`..`021`). These **collide
