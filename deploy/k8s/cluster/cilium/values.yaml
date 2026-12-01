@@ -65,7 +65,3 @@ l2announcements:
 k8sClientRateLimit:
   qps: 10
   burst: 20
-
-# Network policies are logged, not enforced, while 6.1 tries analytics':
-# Hubble shows an AUDIT verdict for what enforcement would drop.
-policyAuditMode: true
