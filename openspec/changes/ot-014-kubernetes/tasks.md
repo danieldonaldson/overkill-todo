@@ -85,7 +85,7 @@ Delivers: Backups stop succeeding, and the observability spec on the cluster.
 
 ## 7. Slice 7: rebuild from nothing
 
-- [ ] 7.1 Destroy everything but the backups and the keys, rebuild, restore. Verify: every scenario holds, including a rollback against a newer schema (slice 2 had no migration to test it with), and total recovery time is recorded in design.md.
+- [x] 7.1 Destroy everything but the backups and the keys, rebuild, restore. Verify: every scenario holds, including a rollback against a newer schema (slice 2 had no migration to test it with), and total recovery time is recorded in design.md.
 
 ## 8. Feature done
 

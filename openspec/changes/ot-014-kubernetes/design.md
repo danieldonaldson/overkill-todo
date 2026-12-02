@@ -143,8 +143,8 @@ readiness endpoint every 0.2 s. Times are from the push, or from the action.
 The deploy's lost request was web stopping while Traefik still routed to it; the
 backend already waits before draining. Web now has a 5 s `preStop` sleep, and the
 rollback after it lost nothing. Roll back ran against the same schema: main added
-no migration between the two commits, so "against the newer schema" waits for a
-deploy that brings one (7.1).
+no migration between the two commits; 7.1 found such a rollback couldn't work,
+and fixed and tested it.
 
 ### Slice 3 so far (2026-11-26)
 
@@ -719,6 +719,96 @@ segment on the current timeline. Deployed: Barman resumed on 16 at the fork,
 archived the old segment, caught up with no gap; a backup at 20:38 reached
 Garage, the backup check read it, and the alert resolved.
 
+### Slice 7, rebuild from nothing (7.1, 2026-12-01/02)
+
+**Found first: a rollback across a migration could not work.** The backend
+migrates at startup with sqlx, which by default refuses a database holding a
+migration the binary doesn't know (`VersionMissing`), so a reverted backend
+would have crash-looped behind the old pod. Slice 2 couldn't see it: no
+migration between its images. Fixed on `main` (31eab19: `ignore_missing`, with
+a test that failed before with exactly that error, and one that an edited
+migration still fails), then a comment-only migration to roll back across
+(7604043); both published, merged here.
+
+**Rebuild.** A writer pod inserted a numbered row each second into
+`ot014_drill` through `-rw`, its log streamed to the host; stopped, and
+Barman's flush position confirmed equal to the primary's, so every confirmed
+row's WAL had reached Barman. Then `k8s-down`, and everything else removed
+but the Garage and Barman volumes and the two keys: the Barman image, the
+generated configs, every file in the state directory.
+
+| From `k8s-down` (21:23:13) | Time |
+| --- | --- |
+| cluster gone | 5 s |
+| `k8s-up` started (cleanup, the operator's step) | 1 min 18 s |
+| `k8s-up` done | 4 min 48 s |
+| app serving through the edge (primary restored) | **7 min 33 s** |
+| all three instances | 11 min 10 s |
+| `k8s-status` clean | **11 min 37 s** |
+| `analytics-init` done | 11 min 59 s |
+
+From `k8s-up` alone: serving 6 min 15 s, clean 10 min 19 s. Every table's row
+count and the drill table's checksum matched the baseline; the newest row was
+8103, written 21:22:48. Timeline 17, `barman check` clean. `k8s-down` stops
+Barman before the VM, so it held a `.partial` and the restore forked
+mid-segment: the fork fix (above) wasn't needed. Analytics came back empty, as
+designed, and `analytics-init` restored it in 3 s.
+
+**Creation interrupted, and a second rebuild** (with 7604043 running): the
+operator stopped `k8s-up` at "waiting for the Kubernetes API", ran `k8s-down`
+(which cleaned the half-built cluster) and `k8s-up` again, which succeeded with
+no leftovers. Serving 10 min 48 s after that `k8s-up` started, clean at
+11 min 18 s (`k8s-up` itself took 6 min this time, against 3.5). 879 rows,
+newest 8294, checksum identical; all 14 migrations; timeline 20.
+
+**Every scenario, on the rebuilt cluster** (a host loop requesting a page and
+readiness every 0.2 s ran through each drill):
+
+| Scenario | Result |
+| --- | --- |
+| Deploy (31eab19 → 7604043, a migration) | both running alone 108 s after the push; migration applied |
+| Roll back, against the newer schema | 31eab19 running alone 82 s after the revert, on 14 migrations, no restart; 2,250 requests, 0 failed |
+| Manual change (web replicas, a ConfigMap value) | both reverted in 2 s |
+| Broken image (a digest that doesn't exist) | old pod served, 5,186 requests, 0 failed; `k8s-status` named the pod and image; clean 62 s after the revert |
+| Invalid manifest | `k8s-check` fails naming the resource and field (schema), or the kustomization (render) |
+| Cluster can't write to the repository | ArgoCD holds no repository credentials (public HTTPS); no Secret holds a GitHub token or key |
+| Repository unreachable (Cilium deny on the repo-server) | `k8s-status` named the failed fetch in 18 s; 780 requests, 0 failed; clean 5 s after |
+| Cluster reads only its own environment | the cluster key refuses every `prod` file and the Talos secrets; a `local` one decrypts |
+| Secret changes (Umami's `APP_SECRET` to `umami-v2`) | Umami restarted on it 48 s after the push (hash equal in Git, Secret and pod); `umami-v1` pruned |
+| Smoke checks | 28 passed; `X25519MLKEM768` negotiated |
+| Database unavailable (fenced 45 s) | readiness 503 within 4 s (8 timeouts), pages 0 failed; ready 9 s after, no restart |
+| Machine restarts (`talosctl reboot`) | API +71 s, serving +140 s, clean +163 s; drill rows identical |
+| Primary fails (force-deleted under the writer) | new primary 22.5 s; 22 failed attempts over 22 s; 133 of 133 confirmed rows; pages 0 failed; no backend restart |
+| Planned switchover | writes back in about 2 s (3 attempts); pages 0 failed; Barman followed to timeline 19 |
+| Backup storage unavailable (Garage stopped 3 min) | 1,796 requests, 0 failed; `k8s-status` showed Barman's check timing out; the WAL switched meanwhile in Garage 2 s after it returned |
+| Unneeded connection refused / only the edge reaches the backend / decrypted secrets not exposed | from a new namespace: both databases, backend, web, Umami, ArgoCD's repo-server and Redis, VictoriaMetrics, Grafana, Garage, the API server and the internet refused; DNS reachable (control) |
+| Operator tools stay private | `/stats/` beyond the two paths 404 (6.1); nothing but 80 and 443 on the edge (4.4) |
+| Privileged workload rejected | privileged, host network and host path refused, in a new namespace and the app's |
+| Workload exceeds its memory limit | the test pod OOM-killed and restarted; no other pod restarted |
+| Not enough resources | with the VM up, `k8s-up`'s preflight refused (10 GiB available, 14 needed) and changed nothing |
+| Rebuild never silently starts empty / backups stop succeeding | unchanged since 3.x and 5.3 (no backup: the database waits; the alert fired for real on 2026-12-01) |
+| Local development unaffected | `ci-checks` (compose database, backend, fuzzing, e2e) green with the cluster up |
+| Member signs in | the operator registered over TLS with a code from Ethereal and reached the dashboard: verified, one live session (after the fix below) |
+
+**Found on the way: both Ethereal accounts had stopped authenticating** (`535`),
+the backend's and Alertmanager's, so no registration code and no alert could
+be sent; nothing said so until something tried. One new account replaced
+both, as `backend-v3` and `alertmanager-smtp-v2` (the documented rotation),
+checked by an SMTP login before use. A sandbox account is disposable:
+`k8s-status` can't see this, and the alert path itself is unmonitored until
+slice 8 or production gives it a heartbeat (noted in Open Questions).
+
+
+### What slice 7 changed for later slices
+
+- The backend ignores migrations it doesn't know, so a revert across a
+  migration works; this holds only while every migration stays
+  backward-compatible (`backend/migrations/README.md`).
+- A rebuild from nothing: serving in about 6–11 minutes from `k8s-up`, clean
+  in about 10–11, every confirmed row back; then `analytics-init`.
+- The Ethereal sandbox accounts can disappear: check one with an SMTP login
+  before trusting email or alerts.
+
 ### What slice 6 changed for later slices
 
 - Barman follows a restore's new timeline by itself when it forks at
@@ -1152,3 +1242,6 @@ cluster removes everything else. Compose is unaffected.
 ## Open Questions
 
 - Whether the production target becomes Kubernetes: separate, after slice 7.
+- Alert delivery is unmonitored: a dead SMTP account (7.1) fails silently.
+  An always-firing heartbeat alert to an external dead-man's switch would show
+  it; for production, not the local sandbox.
