@@ -13,7 +13,7 @@ resources:
   # The observability stack (D9), with postgres-monitoring-v1 and its other
   # secrets in deploy/secrets/local.
   - ../../../observability
-  # Web analytics (D9, 6.1), with umami-v1 and umami-admin-v1 in
+  # Web analytics (D9, 6.1), with umami-v2 and umami-admin-v1 in
   # deploy/secrets/local. `./scripts/k8s.sh analytics-init` creates the site
   # below after a new database.
   - ../../../analytics

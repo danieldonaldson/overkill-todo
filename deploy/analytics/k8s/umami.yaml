@@ -29,7 +29,7 @@ spec:
             - name: DATABASE_URL
               valueFrom: { secretKeyRef: { name: umami-db-app, key: uri } }
             - name: APP_SECRET
-              valueFrom: { secretKeyRef: { name: umami-v1, key: APP_SECRET } }
+              valueFrom: { secretKeyRef: { name: umami-v2, key: APP_SECRET } }
             - { name: CLIENT_IP_HEADER, value: x-forwarded-for }
             # Location only from that address (GeoLite), never from
             # client-settable cf-ipcountry-style headers.
