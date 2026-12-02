@@ -90,5 +90,5 @@ Delivers: Backups stop succeeding, and the observability spec on the cluster.
 ## 8. Feature done
 
 - [ ] 8.1 When the operator asks, merge the branch to `main` and switch ArgoCD to it (D10). Then check every scenario on a cluster rebuilt from nothing, with ArgoCD tracking `main`. Verify: results recorded in design.md.
-- [ ] 8.2 Update README, `deploy/k8s/README.md`, `deploy/compose/README.md` and the threat model's edge assumptions. Verify: docs match the final state and `just ci` is green.
+- [x] 8.2 Update README, `deploy/k8s/README.md`, `deploy/compose/README.md` and the threat model's edge assumptions. Verify: docs match the final state and `just ci` is green.
 - [ ] 8.3 Archive the change. Verify: `openspec/specs/deployment/spec.md` exists and strict validation passes.

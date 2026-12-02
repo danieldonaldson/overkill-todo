@@ -37,8 +37,12 @@ Google account provider itself, or a Member's own unlocked device.
 1. **Browser ↔ edge**: TLS; cookies `__Host-` prefixed, `Secure; Path=/;
 SameSite=Lax`, and `HttpOnly` except the CSRF cookie; CORS allows only the
    frontend origin.
-2. **Edge ↔ backend**: same-host proxy. The backend trusts the edge's
-   forwarded headers only for tracing, never for auth.
+2. **Edge ↔ backend**: under Compose, Caddy on the same host; on the local
+   Kubernetes cluster (OT-014), Traefik in its own namespace, reaching the
+   backend over the pod network, which network policy limits to that path.
+   Each edge believes forwarded headers only from its listed proxies (Caddy:
+   the CDN's ranges; the cluster's Traefik: none), and the backend uses them
+   only for tracing, never for auth.
 3. **Backend ↔ database**: every auth decision is made in the backend.
    Concurrency limits are enforced by single SQL statements.
 4. **Backend ↔ Google**: OAuth code exchange over TLS, and the ID token is
@@ -120,7 +124,7 @@ assumptions:
   - `backend/crates/server/tests/turnstile_integration.rs::missing_token_is_rejected_on_every_protected_endpoint`
   - `backend/crates/server/tests/turnstile_integration.rs::failed_verification_is_rejected_on_every_protected_endpoint`
   - `backend/crates/server/tests/turnstile_integration.rs::upstream_failure_fails_closed_without_leaking_details`
-- Gap: There is no per-account or per-address limit on password attempts in the application. Bot protection and argon2 cost are the only brakes, and a solver farm gets past bot protection. Rate limiting is expected at the edge (Traefik) at first deploy. Until then this is an accepted gap, not a covered property.
+- Gap: There is no per-account or per-address limit on password attempts in the application. Bot protection and argon2 cost are the only brakes, and a solver farm gets past bot protection. Neither edge rate-limits yet (Compose's Caddy, the cluster's Traefik); it is to be added at the production edge before launch. Until then this is an accepted gap, not a covered property.
 
 ### P-04: A session issued before a password reset, account purge or role change is refused on `/auth/me`, Google unlink, account-sensitive and admin routes
 

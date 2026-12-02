@@ -4,7 +4,7 @@ A local single-node cluster that ArgoCD fills from Git (OT-014). It sits beside
 `../compose/`, which stays the way to run the app locally and has its own
 production override. Which one production uses is not decided.
 
-> **Status:** slice 7 done. The app runs at https://todo.k8s.test with
+> **Status:** done (OT-014). The app runs at https://todo.k8s.test with
 > development mode off. The database runs three instances; a streaming Barman
 > server on the host backs it up, with a copy in Garage, and a rebuild restores
 > it with nothing by hand (drilled with the VM killed: every confirmed row back,
@@ -13,8 +13,9 @@ production override. Which one production uses is not decided.
 > Compose's observability stack runs beside it, and an alert emails the
 > operator when no backup has reached Garage for 26 hours. Web analytics
 > (Umami) runs on its own database, which is never backed up. Rebuilt from
-> nothing with every scenario rechecked (7.1): serving about 6–11 minutes after
-> `k8s-up`, every confirmed row back.
+> nothing with every scenario rechecked: serving about 6–11 minutes after
+> `k8s-up`, every confirmed row back. Not production: nothing here has served
+> real traffic.
 
 ```
 cluster/apps/      ArgoCD Applications; root.yaml owns them all, itself included
