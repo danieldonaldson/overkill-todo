@@ -22,10 +22,10 @@ resources:
 images:
   - name: backend
     newName: ghcr.io/danieldonaldson/overkill-todo/backend
-    digest: sha256:b295c1419a8267681c1ac7ad5eea68dca0426121ee6fddd42f9fdf133f37c966 # 31eab19
+    digest: sha256:f2ac66d21d4b1b7b632d26fa40239bc5b6a6c301974d80dea0da1efd7308855b # 7604043
   - name: web
     newName: ghcr.io/danieldonaldson/overkill-todo/web
-    digest: sha256:d287e515bae26dd9f54925124f64aac7c0a15be415785bc8968c340fc3dbb51d # 31eab19
+    digest: sha256:3e37329e4722fdf9d35cbede198e8b559edc5b5fb1f07858e3ae644768b2f64c # 7604043
 configMapGenerator:
   - name: backup-check
     namespace: overkill-todo
