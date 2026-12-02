@@ -137,7 +137,7 @@ spec:
           configMap: { name: alertmanager }
         - name: smtp
           secret:
-            secretName: alertmanager-smtp-v1
+            secretName: alertmanager-smtp-v2
             items: [{ key: username, path: username }, { key: password, path: password }]
         - name: config
           emptyDir: { sizeLimit: 1Mi }

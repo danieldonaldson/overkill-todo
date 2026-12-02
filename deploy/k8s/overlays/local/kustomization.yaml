@@ -30,7 +30,7 @@ configMapGenerator:
   - name: backup-check
     namespace: overkill-todo
     files: [backup-check.py]
-  # Development mode off (D5); secrets are in backend-v2.
+  # Development mode off (D5); secrets are in backend-v3.
   - name: backend-config
     namespace: overkill-todo
     literals:
@@ -67,7 +67,7 @@ patches:
     patch: |
       - op: replace
         path: /spec/template/spec/containers/0/envFrom/1/secretRef/name
-        value: backend-v2
+        value: backend-v3
   - target: { kind: Ingress, name: umami }
     patch: |
       - op: replace
