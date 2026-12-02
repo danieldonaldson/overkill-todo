@@ -22,7 +22,7 @@ resources:
 images:
   - name: backend
     newName: ghcr.io/danieldonaldson/overkill-todo/backend
-    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000 # does not exist
+    digest: sha256:b295c1419a8267681c1ac7ad5eea68dca0426121ee6fddd42f9fdf133f37c966 # 31eab19
   - name: web
     newName: ghcr.io/danieldonaldson/overkill-todo/web
     digest: sha256:d287e515bae26dd9f54925124f64aac7c0a15be415785bc8968c340fc3dbb51d # 31eab19
