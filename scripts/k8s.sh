@@ -161,11 +161,11 @@ s3_region = "$region"
 api_bind_addr = "$gateway:3900"
 TOML
   say "starting Garage $GARAGE_VERSION on $gateway:3900"
-  docker run -d --name "$garage_container" --network host --restart no \
+  GARAGE_RPC_SECRET=$(openssl rand -hex 32) docker run -d --name "$garage_container" --network host --restart no \
     --read-only --cap-drop ALL --security-opt no-new-privileges \
-    -e GARAGE_RPC_SECRET="$(openssl rand -hex 32)" \
+    -e GARAGE_RPC_SECRET \
     -v "$state/garage.toml:/etc/garage.toml:ro" -v "$garage_volume:/var/lib/garage" \
-    "dxflrs/garage:$GARAGE_VERSION" >/dev/null
+    "dxflrs/garage:$GARAGE_VERSION@$GARAGE_DIGEST" >/dev/null
   wait_for 60 "Garage" garage status
   # A new volume has no layout; an existing one keeps its own.
   if garage layout show 2>/dev/null | grep -q "No nodes currently have a role"; then
@@ -173,6 +173,9 @@ TOML
     garage layout apply --version 1 >/dev/null
   fi
   garage bucket info "$garage_bucket" >/dev/null 2>&1 || garage bucket create "$garage_bucket" >/dev/null
+  # The one secret on a command line: garage's CLI takes the key only as an
+  # argument. It shows in the host's process list for the import's moment, once
+  # per new volume.
   garage key info "$key_id" >/dev/null 2>&1 || garage key import --yes -n backups "$key_id" "$secret" >/dev/null
   garage bucket allow --read --write "$garage_bucket" --key "$key_id" >/dev/null
   # The backup check's key reads, and only reads (`deny` takes back anything more).
@@ -225,12 +228,15 @@ pre_archive_retry_script = barman-cloud-wal-archive $cloud -z $dest $barman_serv
 post_backup_retry_script = barman-cloud-backup $cloud -z $dest $barman_server
 CONF
   say "starting Barman $BARMAN_VERSION for $db_host_ip"
-  docker run -d --name "$barman_container" --network host --restart no \
+  # Secrets go by name, from this environment, so they're never on docker's
+  # command line.
+  PGPASSWORD=$(sops_value "$barman_secret" password) \
+    AWS_ACCESS_KEY_ID=$(garage_value ACCESS_KEY_ID) \
+    AWS_SECRET_ACCESS_KEY=$(garage_value SECRET_ACCESS_KEY) \
+    AWS_DEFAULT_REGION=$(garage_value REGION) \
+    docker run -d --name "$barman_container" --network host --restart no \
     --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
-    -e PGPASSWORD="$(sops_value "$barman_secret" password)" \
-    -e AWS_ACCESS_KEY_ID="$(garage_value ACCESS_KEY_ID)" \
-    -e AWS_SECRET_ACCESS_KEY="$(garage_value SECRET_ACCESS_KEY)" \
-    -e AWS_DEFAULT_REGION="$(garage_value REGION)" \
+    -e PGPASSWORD -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_DEFAULT_REGION \
     -e STREAMING_CONNINFO="host=$db_host_ip user=barman sslmode=require" \
     -e BARMAN_SERVER="$barman_server" -e GARAGE_URL="http://$gateway:3900" -e GARAGE_DEST="$dest" \
     -e RETENTION="RECOVERY WINDOW OF 14 DAYS" \
@@ -258,7 +264,8 @@ barman_push_newest() {
       [ -f "$p" ] || continue
       case $p in *.tmp) continue ;; esac
       seg=$(basename "$p" .partial)
-      cp "$p" "/tmp/$seg"
+      # Gone since the glob: barman cron archived it, and its hook uploads it.
+      cp "$p" "/tmp/$seg" 2>/dev/null || { [ ! -e "$p" ] && continue; }
       barman-cloud-wal-archive '"$cloud"' -z s3://'"$garage_bucket/$barman_server $barman_server"' "/tmp/$seg"
       rm "/tmp/$seg"
       echo "$seg"
@@ -356,14 +363,15 @@ cmd_down() {
   if ((${#pids[@]})); then as_root kill "${pids[@]}" || true; fi
   if systemctl is-active --quiet "$name-k8s.scope"; then as_root systemctl stop "$name-k8s.scope" || true; fi
   if systemctl is-failed --quiet "$name-k8s.scope"; then as_root systemctl reset-failed "$name-k8s.scope" || true; fi
-  if [[ -n $br ]]; then
-    if ufw_active; then
-      as_root ufw delete allow in on "$br" || true
-      as_root ufw route delete allow in on "$br" || true
-      as_root ufw route delete allow out on "$br" || true
-    fi
-    if ip link show "$br" >/dev/null 2>&1; then as_root ip link delete "$br" || true; fi
+  # By comment, not bridge: after a reboot the bridge is gone, its rules aren't.
+  if ufw_active; then
+    local n
+    while n=$(sudo ufw status numbered | awk -v c="# $name k8s" 'index($0, c) {
+        sub(/^\[ */, ""); sub(/\].*/, ""); print; exit }') && [[ -n $n ]]; do
+      as_root ufw --force delete "$n" >/dev/null
+    done
   fi
+  if [[ -n $br ]] && ip link show "$br" >/dev/null 2>&1; then as_root ip link delete "$br" || true; fi
   [[ ! -e $state/clusters ]] || as_root rm -rf "$state/clusters"
   rm -f "$state/kubeconfig" "$state/talosconfig"
   remove_host
@@ -443,7 +451,10 @@ cmd_db_init() {
     die "can't read bucket $garage_bucket: is Garage running? (./scripts/k8s.sh garage)"
   [[ $objects == 0 ]] ||
     die "bucket $garage_bucket holds $objects objects: the database restores from them, so nothing was changed"
-  [[ -z $(barman list-backups --minimal "$barman_server" 2>/dev/null) ]] ||
+  local backups
+  backups=$(barman list-backups --minimal "$barman_server") ||
+    die "can't list Barman's backups: is Barman running? (./scripts/k8s.sh barman)"
+  [[ -z $backups ]] ||
     die "Barman holds backups of $barman_server: restore from them, so nothing was changed"
   local cluster
   cluster=$(kubectl kustomize deploy/k8s/overlays/local-initdb | yq 'select(.kind == "Cluster")')
@@ -459,17 +470,18 @@ cmd_db_init() {
 
 # Umami's database has no backups (D9), so a new one starts with Umami's
 # default admin/umami and no site. This sets the admin password from
-# umami-admin-v1 and creates the site with the ID the web is configured with
+# the umami-admin secret and creates the site with the ID the web is configured with
 # (overlays/local web-config), through a port-forward: the admin API isn't
 # routed. Nothing secret is printed or put on a command line.
 cmd_analytics_init() {
   [[ -f $KUBECONFIG ]] || die "no cluster: run \`just k8s-up\` first"
-  local site password port pf token status
+  local site password port pf token status admin
+  admin=$(yq '.metadata.name' deploy/secrets/local/umami-admin.sops.yaml)
   site=$(kubectl kustomize deploy/k8s/overlays/local |
     yq 'select(.kind == "ConfigMap" and .metadata.name == "web-config*") | .data.PUBLIC_UMAMI_WEBSITE_ID')
   [[ $site =~ ^[0-9a-f-]{36}$ ]] || die "overlays/local sets no PUBLIC_UMAMI_WEBSITE_ID"
-  password=$(kubectl -n analytics get secret umami-admin-v1 -o jsonpath='{.data.password}' | base64 -d)
-  [[ -n $password ]] || die "secret analytics/umami-admin-v1 is missing or empty"
+  password=$(kubectl -n analytics get secret "$admin" -o jsonpath='{.data.password}' | base64 -d)
+  [[ -n $password ]] || die "secret analytics/$admin is missing or empty"
   kubectl -n analytics wait --for=condition=Ready cluster/umami-db --timeout=300s >/dev/null
   # Umami migrates only as it starts: against a database newer than it, restart it.
   if [[ $(kubectl -n analytics exec umami-db-1 -c postgres -- psql -X -At -d umami \
@@ -492,12 +504,12 @@ cmd_analytics_init() {
   token=$(login <<<"$password")
   if [[ -z $token ]]; then
     token=$(login <<<umami)
-    [[ -n $token ]] || die "Umami accepts neither umami-admin-v1's password nor the default: changed by hand?"
-    jq -n --arg new "$password" '{currentPassword: "umami", newPassword: $new}' |
+    [[ -n $token ]] || die "Umami accepts neither $admin's password nor the default: changed by hand?"
+    jq -Rn '{currentPassword: "umami", newPassword: input}' <<<"$password" |
       curl -fsS "$umami/api/me/password" -H "authorization: Bearer $token" \
         -H 'content-type: application/json' --data-binary @- >/dev/null ||
       die "couldn't change Umami's default admin password"
-    say "admin password set from umami-admin-v1"
+    say "admin password set from $admin"
     # The change ends the session.
     token=$(login <<<"$password")
     [[ -n $token ]] || die "Umami doesn't accept the password it was just given"

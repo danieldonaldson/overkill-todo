@@ -73,6 +73,9 @@ kind: Deployment
 metadata:
   name: alertmanager
   namespace: observability
+  annotations:
+    # Restart on a change to a Secret it reads (cluster/reloader, D3).
+    reloader.stakater.com/auto: 'true'
 spec:
   replicas: 1
   strategy: { type: Recreate }
@@ -98,6 +101,7 @@ spec:
             - -ec
             - >-
               u=$(cat /smtp/username);
+              case $u in *[!A-Za-z0-9@._+-]* | '') echo 'SMTP username is not a plain address' >&2; exit 1 ;; esac;
               sed "s|SMTP_USERNAME|$u|g" /template/alertmanager.yml > /config/alertmanager.yml
           resources:
             limits: { memory: 16Mi }

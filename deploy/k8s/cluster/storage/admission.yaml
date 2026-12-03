@@ -27,6 +27,11 @@ spec:
           'system:serviceaccount:kube-system:replicaset-controller']
       message: Only the provisioner and its Deployment start pods here.
     - expression: >-
+        request.operation != 'CREATE' ||
+        request.userInfo.username != 'system:serviceaccount:local-path-storage:local-path-provisioner-service-account' ||
+        (has(object.spec.automountServiceAccountToken) && !object.spec.automountServiceAccountToken)
+      message: The provisioner's helpers get no service account token.
+    - expression: >-
         (!has(object.spec.initContainers) || size(object.spec.initContainers) == 0) &&
         (!has(object.spec.ephemeralContainers) || size(object.spec.ephemeralContainers) == 0)
       message: No init or ephemeral containers.
@@ -52,12 +57,18 @@ spec:
           has(c.securityContext) &&
           !(has(c.securityContext.privileged) && c.securityContext.privileged) &&
           has(c.securityContext.allowPrivilegeEscalation) && !c.securityContext.allowPrivilegeEscalation &&
+          (!has(c.securityContext.seccompProfile) || c.securityContext.seccompProfile.type == 'RuntimeDefault') &&
+          (!has(c.securityContext.procMount) || c.securityContext.procMount == 'Default') &&
           has(c.securityContext.capabilities) && has(c.securityContext.capabilities.drop) &&
-          size(c.securityContext.capabilities.drop) > 0 &&
+          (c.securityContext.capabilities.drop.exists(d, d == 'ALL') ||
+           ['AUDIT_WRITE', 'CHOWN', 'FOWNER', 'FSETID', 'KILL', 'MKNOD', 'NET_BIND_SERVICE', 'NET_RAW',
+            'SETFCAP', 'SETGID', 'SETPCAP', 'SETUID', 'SYS_CHROOT'].all(x,
+             c.securityContext.capabilities.drop.exists(d, d == x))) &&
           (!has(c.securityContext.capabilities.add) || size(c.securityContext.capabilities.add) == 0))
       message: >-
         Containers need an image by digest, no host port, no privilege or escalation,
-        and capabilities only dropped, never added.
+        no seccomp or /proc override, and every default capability but DAC_OVERRIDE
+        dropped (kustomization.yaml's helper), none added.
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding

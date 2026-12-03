@@ -56,7 +56,7 @@ configMapGenerator:
     namespace: observability
     # cluster/ holds what only the cluster can evaluate; compose's
     # `-rule=/etc/alerts/*.yml` doesn't reach it.
-    files: [alerts/overkill-todo.yml, alerts/cluster/backups.yml]
+    files: [alerts/overkill-todo.yml, alerts/cluster/backups.yml, alerts/cluster/analytics.yml]
   - name: alertmanager
     namespace: observability
     files: [alertmanager.yml=alertmanager/alertmanager.cluster.yml]

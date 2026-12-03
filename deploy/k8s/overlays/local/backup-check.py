@@ -11,6 +11,7 @@ the alert fires once that backup is old.
 
 import json
 import os
+import sys
 import time
 import urllib.request
 
@@ -81,5 +82,9 @@ request = urllib.request.Request(
     headers={"Content-Type": "application/json"},
 )
 with urllib.request.urlopen(request, timeout=30) as response:
-    response.read()
+    answer = response.read()
+# A 200 can still reject points: OTLP reports them in partialSuccess.
+rejected = int((json.loads(answer or b"{}").get("partialSuccess") or {}).get("rejectedDataPoints") or 0)
+if rejected:
+    sys.exit(f"the collector rejected {rejected} data points: {answer.decode(errors='replace')}")
 print(f"newest finished backup of {server}: {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(newest))}")

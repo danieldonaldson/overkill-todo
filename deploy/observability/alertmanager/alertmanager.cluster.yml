@@ -5,7 +5,7 @@
 #
 # Alertmanager can't read a username from a file, so an init container puts
 # the account's address in place of SMTP_USERNAME (deploy/observability/k8s/
-# alertmanager.yaml); the password is a file from the same Secret.
+# alerting.yaml); the password is a file from the same Secret.
 global:
   smtp_smarthost: 'smtp.ethereal.email:587'
   smtp_from: 'overkill-todo alerts <SMTP_USERNAME>'
@@ -30,7 +30,7 @@ receivers:
         text: |-
           {{ range .Alerts }}{{ .Labels.alertname }} ({{ .Status }})
           {{ .Annotations.summary }}
-          Dashboard: {{ .Annotations.dashboard }}
-          Since: {{ .StartsAt }}
+          {{ with .Annotations.dashboard }}Dashboard: {{ . }}
+          {{ end }}Since: {{ .StartsAt }}
 
           {{ end }}

@@ -36,8 +36,11 @@ spec:
   endpointSelector:
     matchLabels: { app.kubernetes.io/name: argocd-repo-server }
   egress:
-    # GitHub and the chart repositories; their addresses aren't fixed.
-    - toEntities: [world]
+    # GitHub and the chart repositories; their addresses aren't fixed, but
+    # they're public: nothing private, the host's bridge address included.
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]
       toPorts:
         - ports: [{ port: '443', protocol: TCP }]
     - toEndpoints:

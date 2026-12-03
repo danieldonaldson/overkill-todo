@@ -32,12 +32,14 @@ spec:
             seccompProfile: { type: RuntimeDefault }
           containers:
             - name: retention
-              image: ghcr.io/cloudnative-pg/postgresql:18
+              image: ghcr.io/cloudnative-pg/postgresql:18@sha256:899d3ed526b659d77935dde0e6bf2d69dbbf17d3d8c6486ca8cfd04bd3c18533
               command: [bash, /opt/retention/retention.sh, --once]
               env:
                 - { name: PGHOST, value: umami-db-rw }
                 - { name: PGDATABASE, value: umami }
-                - { name: PGSSLMODE, value: require }
+                # The server's certificate, checked against CNPG's CA for this cluster.
+                - { name: PGSSLMODE, value: verify-full }
+                - { name: PGSSLROOTCERT, value: /etc/postgres-ca/ca.crt }
                 - name: PGUSER
                   valueFrom: { secretKeyRef: { name: umami-db-app, key: username } }
                 - name: PGPASSWORD
@@ -53,6 +55,12 @@ spec:
                 capabilities: { drop: [ALL] }
               volumeMounts:
                 - { name: script, mountPath: /opt/retention, readOnly: true }
+                - { name: ca, mountPath: /etc/postgres-ca, readOnly: true }
           volumes:
             - name: script
               configMap: { name: analytics-retention }
+            # The CA's certificate only, never its key.
+            - name: ca
+              secret:
+                secretName: umami-db-ca
+                items: [{ key: ca.crt, path: ca.crt }]

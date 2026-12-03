@@ -312,6 +312,8 @@ cmd_new() {
 cmd_decrypt() {
   local env=${1:?usage: secrets.sh decrypt <level>} f name target errors=0
   [[ -d $dir/$env ]] || die "no secrets for '$env' ($dir/$env)"
+  # no_machines reads the policy with yq: without it, every file would look decryptable.
+  load
   # The directory keeps other host users out. Files are 0644 so containers
   # that run as non-root (Grafana is uid 472) can read their bind-mounted secret.
   mkdir -p "$out"

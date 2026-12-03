@@ -21,6 +21,8 @@ follow_timeline_switch() {
   newest=
   # Names sort by timeline, then position; a glob expands sorted.
   for f in "$streaming"/????????????????????????*; do
+    # No match leaves the pattern itself (a new volume has no directory yet).
+    [ -e "$f" ] || continue
     case ${f##*/} in *.tmp) ;; *) newest=${f##*/} ;; esac
   done
   case $newest in '' | *.partial) return 0 ;; esac

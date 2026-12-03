@@ -262,17 +262,14 @@ jobs:
           path: apps/web/playwright-report
           retention-days: 7
 
-  # Cheap and always run: the collector config is validated by the pinned
-  # collector image itself (same check as `just obs-check`).
+  # Cheap and always run, with the pinned images (`just obs-check`): every
+  # collector config, the alert rule unit tests and the Alertmanager configs.
   observability:
     name: Observability config
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - name: Validate collector config
-        run: |
-          img=$(docker compose --profile observability config --images | grep opentelemetry-collector)
-          docker run --rm -v "$PWD/deploy/observability/collector/config.yaml:/c.yaml:ro" "$img" validate --config=/c.yaml
+      - run: ./scripts/obs-check.sh
 
   # Cheap and always run, needs no keys: deploy/secrets/access.yaml, the generated
   # .sops.yaml and every secret's recipients agree, and nothing there is plaintext.

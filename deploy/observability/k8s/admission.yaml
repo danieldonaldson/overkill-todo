@@ -59,12 +59,14 @@ spec:
           !(has(c.securityContext.privileged) && c.securityContext.privileged) &&
           has(c.securityContext.allowPrivilegeEscalation) && !c.securityContext.allowPrivilegeEscalation &&
           has(c.securityContext.readOnlyRootFilesystem) && c.securityContext.readOnlyRootFilesystem &&
+          (!has(c.securityContext.seccompProfile) || c.securityContext.seccompProfile.type == 'RuntimeDefault') &&
+          (!has(c.securityContext.procMount) || c.securityContext.procMount == 'Default') &&
           has(c.securityContext.capabilities) && has(c.securityContext.capabilities.drop) &&
           c.securityContext.capabilities.drop.exists(d, d == 'ALL') &&
           (!has(c.securityContext.capabilities.add) || size(c.securityContext.capabilities.add) == 0))
       message: >-
         Containers need an image by digest, no host port, no privilege or escalation,
-        a read-only root, and every capability dropped.
+        a read-only root, no seccomp or /proc override, and every capability dropped.
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding

@@ -1,0 +1,22 @@
+# vmalert rules only the cluster evaluates (OT-014), loaded beside backups.yml.
+# Unit tests: ../tests/cluster-analytics.test.yml (`just obs-check`).
+#
+# On the cluster, analytics retention is a daily CronJob (`retention.sh --once`,
+# deploy/analytics/k8s/retention.yaml) that pushes its last-success time only
+# when it succeeds. AnalyticsRetentionNotSucceeding (../overkill-todo.yml)
+# fires once that time is old, but a job that has never succeeded leaves no
+# series, which that rule reads as "analytics isn't deployed". Here it always is.
+
+groups:
+  - name: analytics
+    rules:
+      # The same allowance as AnalyticsRetentionNotSucceeding: two daily runs
+      # and 15 minutes, counted from when the series is first missed.
+      - alert: AnalyticsRetentionNotReporting
+        expr: absent_over_time(analytics_retention_last_success_timestamp_seconds[14d])
+        for: 2d15m
+        labels:
+          severity: page
+          job: analytics_retention
+        annotations:
+          summary: 'Analytics retention (analytics_retention) has not succeeded in the last 14 days, or ever'

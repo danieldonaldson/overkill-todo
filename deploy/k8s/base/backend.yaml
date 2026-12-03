@@ -9,6 +9,9 @@ metadata:
   name: backend
   labels:
     app.kubernetes.io/name: backend
+  annotations:
+    # Restart on a change to a Secret it reads (cluster/reloader, D3).
+    reloader.stakater.com/auto: 'true'
 spec:
   replicas: 1
   # A rollout that never becomes ready turns Degraded instead of waiting forever.

@@ -129,15 +129,15 @@ patches:
       - op: add
         path: /spec/postgresql/synchronous
         value: { method: any, number: 1 }
-      # Barman's role: a superuser, as in Barman's own setup, by password and
-      # from the VM bridge only (replication needs its own rule). No other
+      # Barman's role: a superuser, as in Barman's own setup, by password, over
+      # TLS and from the VM bridge only (replication needs its own rule). No other
       # role logs in from the bridge: CNPG's closing rule admits any role with
       # a password from anywhere.
       - op: add
         path: /spec/postgresql/pg_hba
         value:
-          - host replication barman 10.5.0.0/24 scram-sha-256
-          - host postgres barman 10.5.0.0/24 scram-sha-256
+          - hostssl replication barman 10.5.0.0/24 scram-sha-256
+          - hostssl postgres barman 10.5.0.0/24 scram-sha-256
           - host all all 10.5.0.0/24 reject
       # While Barman is away its slot keeps WAL here; past this, Postgres drops
       # the slot's claim rather than fill the disk (5 GiB), and Barman restarts.
@@ -177,10 +177,13 @@ patches:
                     labels: { overkill-todo/lb-pool: database }
                   spec:
                     type: LoadBalancer
+      # Prune=false: dropped from the kustomization by mistake, the database
+      # stays (ArgoCD shows it as needing a prune) rather than going with its
+      # volumes. Deleting it is k8s-db-init's job, by hand.
       - op: add
         path: /metadata/annotations
         value:
-          argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+          argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true,Prune=false
   - patch: |
       $patch: delete
       apiVersion: postgresql.cnpg.io/v1

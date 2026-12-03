@@ -7,6 +7,9 @@ kind: Deployment
 metadata:
   name: postgres-exporter
   namespace: overkill-todo
+  annotations:
+    # Restart on a change to a Secret it reads (cluster/reloader, D3).
+    reloader.stakater.com/auto: 'true'
 spec:
   replicas: 1
   selector:

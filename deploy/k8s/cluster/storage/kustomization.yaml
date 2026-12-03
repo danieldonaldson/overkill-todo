@@ -42,6 +42,8 @@ patches:
             name: helper-pod
           spec:
             priorityClassName: system-node-critical
+            # It only makes and removes a directory: no API access.
+            automountServiceAccountToken: false
             tolerations:
               - key: node.kubernetes.io/disk-pressure
                 operator: Exists

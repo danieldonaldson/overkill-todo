@@ -88,7 +88,7 @@ tests:
         exp_alerts:
           - exp_labels: { severity: page }
             exp_annotations:
-              summary: 'The backup check has not reported for an hour: backups are unmonitored'
+              summary: 'The backup check has not reported in the last 14 days, or ever: backups are unmonitored'
       - eval_time: 1h1m
         alertname: BackupNotSucceeding
         exp_alerts: []

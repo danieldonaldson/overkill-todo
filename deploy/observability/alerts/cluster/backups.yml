@@ -25,7 +25,8 @@ groups:
         annotations:
           summary: 'No base backup has reached object storage for {{ $value | humanizeDuration }} (threshold 26h)'
 
-      # The check has never reported (in 14 days): nothing says whether backups
+      # The check has never reported, or not in 14 days (a check that stops
+      # reporting fires BackupNotSucceeding first): nothing says whether backups
       # succeed. An hour lets a new cluster's first runs report.
       - alert: BackupCheckNotReporting
         expr: absent_over_time(backup_last_success_timestamp_seconds[14d])
@@ -33,4 +34,4 @@ groups:
         labels:
           severity: page
         annotations:
-          summary: 'The backup check has not reported for an hour: backups are unmonitored'
+          summary: 'The backup check has not reported in the last 14 days, or ever: backups are unmonitored'

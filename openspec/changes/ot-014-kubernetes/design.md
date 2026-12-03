@@ -159,7 +159,8 @@ and fixed and tested it.
 - Garage on the host (3.2): `k8s-up` starts it after the bridge, on
   `10.5.0.1:3900` only, with host networking so ufw applies (Docker's published
   ports bypass it); its key is the `local` SopsSecret `garage-s3-v1`, imported, so
-  host and cluster share it. An object written before `k8s-down` was read after
+  host and cluster share it (until 8.1's review: the cluster now reads with a
+  read-only key). An object written before `k8s-down` was read after
   `k8s-up` by a pod using that Secret. Up to `k8s-status` clean: 6 min 21 s.
 - The VM died overnight (2026-11-27 00:57): systemd-oomd killed the terminal
   `k8s-up` ran from, at 30.3 of 33.5 GB with 3 GB swapped, and QEMU was in its
@@ -799,6 +800,57 @@ checked by an SMTP login before use. A sandbox account is disposable:
 slice 8 or production gives it a heartbeat (noted in Open Questions).
 
 
+### Review fixes before the merge (8.1, 2026-12-03)
+
+A review of the merge PR (#32) found these, each checked against the code first:
+
+- Barman's `run.sh` died on its first loop with a new volume: an unmatched
+  glob stays literal in `sh`, and `$((0x????????))` is fatal. Reproduced in the
+  image's `sh`; the loop now skips a name that doesn't exist. Every drill so
+  far kept the Barman volume, which is why none saw it.
+- `k8s-db-init` read "no backups" from a stopped Barman, and so could replace
+  the database while Barman held backups; it now fails closed, as the Garage
+  check above it does. `k8s-up`'s copy of Barman's newest WAL skips a file
+  `barman cron` archived (and so uploaded) between glob and copy, instead of
+  aborting. `k8s-down` deletes its ufw rules by their comment, so a reboot
+  that took the bridge doesn't strand them. `secrets.sh decrypt` checks for
+  yq, without which every file looked like one a machine may read.
+- Garage's read-write key left the cluster: the cluster only restores, so the
+  ObjectStore reads with `garage-s3-readonly-v1`, and `garage-s3` is the host's
+  alone (`machines: false`, re-keyed, renamed `garage-s3-v2`, left out of the
+  workloads Application). The cluster's age key can still read the old version
+  in git history; rotating the key itself is for production.
+- Reloader restarted nothing, as no workload opted in, though D3 counted on it:
+  the five Deployments that read a Secret (backend, Umami, Grafana,
+  Alertmanager, postgres-exporter) now carry `reloader.stakater.com/auto`.
+- The two admission policies now refuse a container-level seccomp or
+  `procMount` override; local-path's demands the helper's exact capability
+  drop (all of containerd's defaults but `DAC_OVERRIDE`) and no service
+  account token in the provisioner's helpers, whose template sets
+  `automountServiceAccountToken: false`.
+- Secrets off the host's command line: Barman's and Garage's go to `docker run`
+  by name from the environment, Umami's admin password to jq on stdin. One
+  remains: `garage key import` takes the key only as an argument, for a moment,
+  once per new volume.
+- Smaller: ArgoCD's repo-server reaches public addresses only (as the backend
+  does); Barman's `pg_hba` lines are `hostssl`; analytics retention checks its
+  database's certificate (`verify-full`); the CNPG Postgres and Garage images
+  are pinned by digest; the database Cluster has `Prune=false`; the backup
+  check fails on points the collector rejects; the Alertmanager init container
+  refuses an SMTP username that isn't a plain address; the example overlay has
+  what a `DEV_MODE=false` backend needs and TLS.
+- Alerts: a retention CronJob that never succeeds left no series, which the
+  OT-005 rule reads as "not deployed"; the cluster adds
+  `AnalyticsRetentionNotReporting` (`alerts/cluster/analytics.yml`, unit
+  tested). `BackupCheckNotReporting`'s summary said "for an hour" of a 14-day
+  window, and emails no longer print an empty `Dashboard:` line.
+- CI's observability job ran one of `obs-check`'s checks; both now run
+  `scripts/obs-check.sh`.
+
+Left as they are: CI can't apply secrets-check's "values changed, name didn't"
+(it compares with HEAD; the pre-commit hook applies it), and `/api` as an
+Ingress prefix also takes `/api-anything` to the backend, which answers 404.
+
 ### What slice 7 changed for later slices
 
 - The backend ignores migrations it doesn't know, so a revert across a
@@ -1245,3 +1297,9 @@ cluster removes everything else. Compose is unaffected.
 - Alert delivery is unmonitored: a dead SMTP account (7.1) fails silently.
   An always-firing heartbeat alert to an external dead-man's switch would show
   it; for production, not the local sandbox.
+- For a production cluster, from the merge review: more than one node needs
+  the stateful observability Deployments to set `fsGroup` (local-path's
+  directories are 0777, a CSI volume's aren't), the collector to sit with the
+  stores whose ReadWriteOnce volumes it mounts, and the LoadBalancer Services to
+  keep client addresses (`externalTrafficPolicy: Local`); Grafana installs its
+  pinned plugin from grafana.com on every start, which needs outbound HTTPS.

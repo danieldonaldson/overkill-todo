@@ -14,6 +14,9 @@ kind: Deployment
 metadata:
   name: grafana
   namespace: observability
+  annotations:
+    # Restart on a change to a Secret it reads (cluster/reloader, D3).
+    reloader.stakater.com/auto: 'true'
 spec:
   replicas: 1
   strategy: { type: Recreate }
