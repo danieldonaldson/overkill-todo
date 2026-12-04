@@ -1,0 +1,107 @@
+# The backup check (OT-014 5.3). Backups are taken by Barman on the host (D7a),
+# so nothing in the cluster knows when one succeeded; this reads Garage, what a
+# rebuild restores from, every 15 minutes and sends the newest finished base
+# backup's end time to the collector (backup-check.py). BackupNotSucceeding
+# (deploy/observability/alerts/cluster/backups.yml) alerts on it.
+#
+# The image is the barman-cloud plugin's sidecar (BARMAN_PLUGIN_VERSION in
+# versions.env, which `k8s-check` holds it to): its Barman reads the catalog the
+# plugin restores from. It has no shell, hence Python. The key in
+# garage-s3-readonly-v1 can read the bucket and nothing else (scripts/k8s.sh).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: backup-check
+  namespace: overkill-todo
+spec:
+  schedule: '*/15 * * * *'
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 300
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels: { app.kubernetes.io/name: backup-check }
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 26
+            runAsGroup: 26
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: backup-check
+              image: ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar:v0.16.0@sha256:c669259e20ed1e11fad821f735c396c19d929985aa05b9544b13ecc8b5a386d0
+              command: [/venv/bin/python3, /opt/backup-check/backup-check.py]
+              env:
+                - { name: PYTHONDONTWRITEBYTECODE, value: '1' }
+                - { name: BACKUP_SERVER, value: overkill-todo-db }
+                - { name: BACKUP_DESTINATION, value: s3://backups/overkill-todo-db }
+                - { name: S3_ENDPOINT, value: 'http://10.5.0.1:3900' }
+                - { name: DEPLOYMENT_ENVIRONMENT, value: local-cluster }
+                - name: OTLP_METRICS_ENDPOINT
+                  value: http://otel-collector.observability:4318/v1/metrics
+                - name: AWS_ACCESS_KEY_ID
+                  valueFrom: { secretKeyRef: { name: garage-s3-readonly-v1, key: ACCESS_KEY_ID } }
+                - name: AWS_SECRET_ACCESS_KEY
+                  valueFrom:
+                    { secretKeyRef: { name: garage-s3-readonly-v1, key: SECRET_ACCESS_KEY } }
+                - name: AWS_DEFAULT_REGION
+                  valueFrom: { secretKeyRef: { name: garage-s3-readonly-v1, key: REGION } }
+              resources:
+                requests: { cpu: 50m, memory: 96Mi }
+                limits: { memory: 192Mi }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: [ALL] }
+              volumeMounts:
+                - { name: script, mountPath: /opt/backup-check, readOnly: true }
+          volumes:
+            - name: script
+              configMap: { name: backup-check }
+---
+# Garage on the host, and the collector; nothing reaches it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: backup-check
+  namespace: overkill-todo
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: backup-check }
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - ipBlock: { cidr: 10.5.0.1/32 }
+      ports: [{ port: 3900, protocol: TCP }]
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: observability }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: otel-collector }
+      ports: [{ port: 4318, protocol: TCP }]
+---
+# The collector's side: policies add up, so the stack's own stays unaware of
+# the check.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: otel-collector-backup-check
+  namespace: observability
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: otel-collector }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: overkill-todo }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: backup-check }
+      ports: [{ port: 4318, protocol: TCP }]

@@ -1,0 +1,15 @@
+# Network policies for the cluster's own components (OT-014 4.2). Every pod
+# starts at default deny (default-deny.yaml); each file here allows what one
+# namespace needs. The app's own policies are in deploy/k8s/base and the
+# overlays. Pods on the host network (Cilium, the API server, Talos) aren't
+# covered: Cilium only enforces on pod endpoints, and the host firewall is off.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - default-deny.yaml
+  - kube-system.yaml
+  - argocd.yaml
+  - cert-manager.yaml
+  - cnpg-system.yaml
+  - controllers.yaml
+  - traefik.yaml

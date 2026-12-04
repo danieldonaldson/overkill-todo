@@ -1,0 +1,79 @@
+# What Pod Security can't say about observability-logs (D12), as
+# cluster/storage/admission.yaml does for local-path-storage: the namespace is
+# `privileged` for one host path, so this admits only the log agent's shape:
+# pods only from the DaemonSet controller, the one host path /var/log/pods,
+# mounted read-only, no host namespaces, privilege, escalation or added
+# capability (every one dropped), no init or ephemeral container, images by
+# digest. It runs as root, which reading root's 0640 log files needs.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: observability-logs-pods
+  annotations:
+    # Before the agent's DaemonSet, with its namespace.
+    argocd.argoproj.io/sync-wave: '-2'
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchLabels: { kubernetes.io/metadata.name: observability-logs }
+    resourceRules:
+      - apiGroups: ['']
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods, pods/ephemeralcontainers]
+  validations:
+    - expression: >-
+        request.operation != 'CREATE' ||
+        request.userInfo.username == 'system:serviceaccount:kube-system:daemon-set-controller'
+      message: Only the log agent's DaemonSet starts pods here.
+    - expression: >-
+        (!has(object.spec.initContainers) || size(object.spec.initContainers) == 0) &&
+        (!has(object.spec.ephemeralContainers) || size(object.spec.ephemeralContainers) == 0)
+      message: No init or ephemeral containers.
+    - expression: >-
+        !has(object.spec.volumes) || object.spec.volumes.all(v, !has(v.hostPath) ||
+          v.hostPath.path == '/var/log/pods')
+      message: The only host path is /var/log/pods.
+    - expression: >-
+        !has(object.spec.volumes) || object.spec.volumes.all(v, !has(v.hostPath) ||
+          object.spec.containers.all(c, !has(c.volumeMounts) ||
+            c.volumeMounts.all(m, m.name != v.name ||
+              (has(m.readOnly) && m.readOnly && (!has(m.mountPropagation) || m.mountPropagation == 'None')))))
+      message: Host paths are mounted read-only, without propagation.
+    - expression: >-
+        !(has(object.spec.hostNetwork) && object.spec.hostNetwork) &&
+        !(has(object.spec.hostPID) && object.spec.hostPID) &&
+        !(has(object.spec.hostIPC) && object.spec.hostIPC) &&
+        !(has(object.spec.securityContext) && has(object.spec.securityContext.sysctls))
+      message: No host namespaces or sysctls.
+    - expression: >-
+        has(object.spec.securityContext) && has(object.spec.securityContext.seccompProfile) &&
+        object.spec.securityContext.seccompProfile.type == 'RuntimeDefault'
+      message: The pod's seccomp profile must be RuntimeDefault.
+    - expression: >-
+        object.spec.containers.all(c,
+          c.image.contains('@sha256:') &&
+          (!has(c.ports) || c.ports.all(p, !has(p.hostPort) || p.hostPort == 0)) &&
+          has(c.securityContext) &&
+          !(has(c.securityContext.privileged) && c.securityContext.privileged) &&
+          has(c.securityContext.allowPrivilegeEscalation) && !c.securityContext.allowPrivilegeEscalation &&
+          has(c.securityContext.readOnlyRootFilesystem) && c.securityContext.readOnlyRootFilesystem &&
+          (!has(c.securityContext.seccompProfile) || c.securityContext.seccompProfile.type == 'RuntimeDefault') &&
+          (!has(c.securityContext.procMount) || c.securityContext.procMount == 'Default') &&
+          has(c.securityContext.capabilities) && has(c.securityContext.capabilities.drop) &&
+          c.securityContext.capabilities.drop.exists(d, d == 'ALL') &&
+          (!has(c.securityContext.capabilities.add) || size(c.securityContext.capabilities.add) == 0))
+      message: >-
+        Containers need an image by digest, no host port, no privilege or escalation,
+        a read-only root, no seccomp or /proc override, and every capability dropped.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: observability-logs-pods
+  annotations:
+    argocd.argoproj.io/sync-wave: '-2'
+spec:
+  policyName: observability-logs-pods
+  validationActions: [Deny]

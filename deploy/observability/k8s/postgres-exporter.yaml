@@ -1,0 +1,70 @@
+# postgres_exporter, for DatabaseDown and DatabaseConnectionsHigh. It runs
+# beside the database, in the app's namespace: it signs in as `monitoring`
+# (pg_monitor only, a managed role in the overlay) with the password in
+# postgres-monitoring-v1, and verifies the server against CNPG's CA.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres-exporter
+  namespace: overkill-todo
+  annotations:
+    # Restart on a change to a Secret it reads (cluster/reloader, D3).
+    reloader.stakater.com/auto: 'true'
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: postgres-exporter }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: postgres-exporter }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: postgres-exporter
+          image: prometheuscommunity/postgres-exporter
+          env:
+            - name: DATA_SOURCE_URI
+              value: overkill-todo-db-rw:5432/overkill_todo?sslmode=verify-full&sslrootcert=/etc/postgres-ca/ca.crt
+            - name: DATA_SOURCE_USER
+              valueFrom: { secretKeyRef: { name: postgres-monitoring-v1, key: username } }
+            - name: DATA_SOURCE_PASS_FILE
+              value: /etc/postgres-monitoring/password
+          ports:
+            - { name: metrics, containerPort: 9187 }
+          readinessProbe:
+            httpGet: { path: /, port: metrics }
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 64Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: password, mountPath: /etc/postgres-monitoring, readOnly: true }
+            - { name: ca, mountPath: /etc/postgres-ca, readOnly: true }
+      volumes:
+        - name: password
+          secret:
+            secretName: postgres-monitoring-v1
+            items: [{ key: password, path: password }]
+        # The CA's certificate only, never its key.
+        - name: ca
+          secret:
+            secretName: overkill-todo-db-ca
+            items: [{ key: ca.crt, path: ca.crt }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-exporter
+  namespace: overkill-todo
+spec:
+  selector: { app.kubernetes.io/name: postgres-exporter }
+  ports:
+    - { name: metrics, port: 9187, targetPort: metrics }

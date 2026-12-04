@@ -338,7 +338,8 @@ with its own Postgres, under the `analytics` profile (OT-005; design in
 
 ### Edge contract
 
-Whatever the edge is (this Caddy now, Traefik in production), it must:
+Whatever the edge is (this Caddy, the local cluster's Traefik, or Traefik in
+production), it must:
 
 1. **Route two paths only** to Umami, `/stats` prefix removed:
    `/stats/script.js` → `umami:3000/script.js` and `/stats/api/send` →
@@ -361,7 +362,11 @@ every request, and a `handle_path /stats/*` block ahead of the catch-all with
 `header_up X-Analytics-Client-IP {client_ip}`, `header_up -Cookie` and
 `header_up -Authorization`.
 
-**Traefik** (to build with the production setup):
+**Traefik**: the local Kubernetes cluster meets the contract with no proxy in
+front (`deploy/k8s/cluster/traefik/values.yaml`, the base Ingress and Umami's
+Ingress; OT-014 design, "Slice 4, the edge contract"). It trusts no
+forwarded header, drops the address headers a client could forge, and Umami
+reads `X-Forwarded-For`. In production, behind a CDN:
 
 - Entrypoint `forwardedHeaders.trustedIPs` = the CDN's ranges, so Traefik keeps
   `X-Forwarded-For` only from them and rewrites it otherwise. If Cloudflare is

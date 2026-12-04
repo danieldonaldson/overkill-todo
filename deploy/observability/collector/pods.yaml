@@ -1,0 +1,114 @@
+# Kubernetes pod logs (OT-014 D9), merged over config.yaml by a second
+# `--config`: the logs pipeline reads the node's CRI files instead of Docker's,
+# and everything after the receiver (redaction included) is config.yaml's.
+#
+# Only the app's containers, named as compose names them: backend, web, db
+# (CNPG's postgres container) and edge (Traefik). Never the stack itself.
+receivers:
+  file_log/pods:
+    include:
+      - /var/log/pods/overkill-todo_*/*/*.log
+      - /var/log/pods/traefik_*/*/*.log
+    start_at: end
+    include_file_path: true
+    include_file_name: false
+    operators:
+      # CRI lines: time, stream, partial flag, line. Rejoins split lines and
+      # takes namespace, pod and container from the file's path.
+      - id: container
+        type: container
+        add_metadata_from_filepath: true
+      - type: add
+        if: 'resource["k8s.container.name"] in ["backend", "web"]'
+        field: resource["service.name"]
+        value: EXPR(resource["k8s.container.name"])
+      - type: add
+        if: 'resource["k8s.container.name"] == "postgres"'
+        field: resource["service.name"]
+        value: db
+      - type: add
+        if: 'resource["k8s.container.name"] == "traefik"'
+        field: resource["service.name"]
+        value: edge
+      - id: keep-app-containers
+        type: filter
+        expr: 'resource["service.name"] == nil'
+      - type: remove
+        field: attributes["log.file.path"]
+        on_error: send_quiet
+      # Structured lines (backend, Caddy, Traefik, CNPG) are JSON.
+      - id: app-json
+        type: json_parser
+        if: 'body matches "^\\s*\\{"'
+        parse_from: body
+        parse_to: attributes
+        on_error: send_quiet
+      # The backend names itself; that wins, so logs and traces agree.
+      - type: move
+        if: 'attributes["service.name"] != nil'
+        from: attributes["service.name"]
+        to: resource["service.name"]
+      - type: move
+        if: 'attributes["service.version"] != nil'
+        from: attributes["service.version"]
+        to: resource["service.version"]
+      - type: move
+        if: 'attributes["deployment.environment.name"] != nil'
+        from: attributes["deployment.environment.name"]
+        to: resource["deployment.environment.name"]
+      # The message: backend and Traefik `message`, Caddy and CNPG `msg`,
+      # except CNPG's Postgres records, whose text is `record.message`.
+      - type: move
+        if: 'attributes.msg == "record"'
+        from: attributes.record.message
+        to: body
+        on_error: send_quiet
+      # Postgres's own severity, not CNPG's `info` on every record.
+      - type: severity_parser
+        if: 'attributes.msg == "record"'
+        parse_from: attributes.record.error_severity
+        mapping:
+          fatal: [FATAL, PANIC]
+          error: ERROR
+          warn: WARNING
+          info: [LOG, INFO, NOTICE]
+          debug: [DEBUG1, DEBUG2, DEBUG3, DEBUG4, DEBUG5]
+        on_error: send_quiet
+      - type: move
+        if: 'attributes.message != nil'
+        from: attributes.message
+        to: body
+      - type: move
+        if: 'attributes.msg != nil and attributes.msg != "record"'
+        from: attributes.msg
+        to: body
+      # Traefik's access lines have no message: the request stands in.
+      - type: add
+        if: 'attributes.RequestPath != nil'
+        field: body
+        value: EXPR(attributes.RequestMethod + " " + attributes.RequestPath + " " + string(attributes.DownstreamStatus))
+      # Trace context: backend `trace_id`/`span_id`, Traefik `TraceId`/`SpanId`.
+      - type: move
+        if: 'attributes.TraceId != nil'
+        from: attributes.TraceId
+        to: attributes.trace_id
+      - type: move
+        if: 'attributes.SpanId != nil'
+        from: attributes.SpanId
+        to: attributes.span_id
+      - type: trace_parser
+        if: 'attributes.trace_id != nil'
+        trace_id:
+          parse_from: attributes.trace_id
+        span_id:
+          parse_from: attributes.span_id
+        on_error: send_quiet
+      - type: severity_parser
+        if: 'attributes.level != nil and attributes.msg != "record"'
+        parse_from: attributes.level
+        on_error: send_quiet
+
+service:
+  pipelines:
+    logs:
+      receivers: [file_log/pods]

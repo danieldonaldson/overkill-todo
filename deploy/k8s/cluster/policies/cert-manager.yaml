@@ -1,0 +1,27 @@
+# cert-manager issues from the local CA, so it never leaves the cluster.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: cert-manager
+  namespace: cert-manager
+spec:
+  description: Controller, cainjector, webhook and the startup check all use the API server.
+  endpointSelector: {}
+  egress:
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports: [{ port: '6443', protocol: TCP }]
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: cert-manager-webhook
+  namespace: cert-manager
+spec:
+  description: The API server calls the admission webhook.
+  endpointSelector:
+    matchLabels: { app.kubernetes.io/name: webhook }
+  ingress:
+    - fromEntities: [kube-apiserver]
+      toPorts:
+        - ports: [{ port: '10250', protocol: TCP }]

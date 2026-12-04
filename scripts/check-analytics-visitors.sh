@@ -12,11 +12,18 @@
 # Docker bridge is a trusted private range). Edge-agnostic: re-run it against
 # the Traefik edge on first deploy, from a host the edge trusts.
 #
+# An edge that trusts no forwarded header (the cluster's Traefik, OT-014 6.1)
+# takes SOURCE_A and SOURCE_B instead: two of this host's own addresses, sent
+# from with `curl --interface`, every request forging the client address in
+# X-Forwarded-For and X-Analytics-Client-IP, which the edge must overwrite.
+#
 # Usage: check-analytics-visitors.sh [edge-url]       (default http://localhost:${EDGE_PORT:-8080})
 # Env:   UMAMI_URL       operator URL of Umami         (default http://localhost:${UMAMI_PORT:-3001})
 #        UMAMI_USER / UMAMI_PASSWORD                   (default admin / umami: a fresh local install)
 #        ANALYTICS_PG_DUMP  command printing the analytics DB as SQL
 #                       (default: pg_dump in the local analytics-db container)
+#        SOURCE_A / SOURCE_B  send from these local addresses, as above
+#        CURL_CA_BUNDLE  CA for an HTTPS edge (curl reads it itself)
 set -euo pipefail
 
 edge=${1:-http://localhost:${EDGE_PORT:-8080}}
@@ -24,9 +31,16 @@ edge=${edge%/}
 umami=${UMAMI_URL:-http://localhost:${UMAMI_PORT:-3001}}
 pg_dump_cmd=${ANALYTICS_PG_DUMP:-docker compose exec -T analytics-db pg_dump -U umami -d umami --data-only}
 ua='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36'
-ip_a=203.0.113.10
-ip_b=198.51.100.20
+ip_a=${SOURCE_A:-203.0.113.10}
+ip_b=${SOURCE_B:-198.51.100.20}
 forged=192.0.2.99
+if [[ -n ${SOURCE_A:-} || -n ${SOURCE_B:-} ]]; then
+  [[ -n ${SOURCE_A:-} && -n ${SOURCE_B:-} && $SOURCE_A != "$SOURCE_B" ]] || {
+    echo "FAIL: set both SOURCE_A and SOURCE_B, to different addresses" >&2
+    exit 1
+  }
+  from_source=1
+fi
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
@@ -41,18 +55,24 @@ cleanup() { curl -fsS -X DELETE "${auth[@]}" "$umami/api/websites/$site" >/dev/n
 trap cleanup EXIT
 echo "Test site $site; sending through $edge/stats/api/send"
 
-send() { # <x-forwarded-for> <path> [extra curl args...]
-  local xff=$1 path=$2
+send() { # <client address> <path> [extra curl args...]
+  local ip=$1 path=$2 client
   shift 2
+  # Claimed in X-Forwarded-For, or (SOURCE_A/B) sent from, with a forged claim.
+  if [[ ${from_source:-} ]]; then
+    client=(--interface "$ip" -H "x-forwarded-for: $forged")
+  else
+    client=(-H "x-forwarded-for: $ip")
+  fi
   local body
   body=$(jq -n --arg w "$site" --arg u "https://hypothesis-check.invalid$path" \
     '{type: "event", payload: {website: $w, hostname: "hypothesis-check.invalid", url: $u,
       referrer: "", language: "en-US", screen: "1920x1080", title: "check"}}')
   local code
   code=$(curl -sS -o /dev/null -w '%{http_code}' "$edge/stats/api/send" \
-    -H 'content-type: application/json' -H "user-agent: $ua" -H "x-forwarded-for: $xff" "$@" \
+    -H 'content-type: application/json' -H "user-agent: $ua" "${client[@]}" "$@" \
     -d "$body")
-  [[ $code == 200 ]] || fail "collect from $xff returned $code"
+  [[ $code == 200 ]] || fail "collect from $ip returned $code"
 }
 
 send "$ip_a" /login

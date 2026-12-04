@@ -1,0 +1,49 @@
+# The stack is `restricted` (OT-014 D12) but for the log agent, which reads the
+# node's pod logs through a host path, which only `privileged` allows. Its
+# namespace holds nothing else, and admission.yaml holds it to the agent's shape.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+  annotations:
+    argocd.argoproj.io/sync-wave: '-2'
+    argocd.argoproj.io/sync-options: Prune=false
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability-logs
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+  annotations:
+    argocd.argoproj.io/sync-wave: '-2'
+    argocd.argoproj.io/sync-options: Prune=false
+---
+# A memory limit for any container that sets none (D12); every one here does.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: default-memory
+  namespace: observability
+  annotations:
+    argocd.argoproj.io/sync-wave: '-2'
+spec:
+  limits:
+    - type: Container
+      default: { memory: 256Mi }
+      defaultRequest: { memory: 64Mi }
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: default-memory
+  namespace: observability-logs
+  annotations:
+    argocd.argoproj.io/sync-wave: '-2'
+spec:
+  limits:
+    - type: Container
+      default: { memory: 256Mi }
+      defaultRequest: { memory: 64Mi }

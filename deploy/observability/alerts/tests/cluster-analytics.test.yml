@@ -1,0 +1,33 @@
+# vmalert-tool unit tests for ../cluster/analytics.yml. Run: `just obs-check`.
+rule_files:
+  - ../cluster/analytics.yml
+evaluation_interval: 30s
+
+tests:
+  # The job has never succeeded: pending for two days and 15 minutes, then fires.
+  - name: retention that never succeeds fires
+    interval: 1h
+    input_series:
+      - series: 'up{job="otel-collector"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 2d14m
+        alertname: AnalyticsRetentionNotReporting
+        exp_alerts: []
+      - eval_time: 2d16m
+        alertname: AnalyticsRetentionNotReporting
+        exp_alerts:
+          - exp_labels: { severity: page, job: analytics_retention }
+            exp_annotations:
+              summary: 'Analytics retention (analytics_retention) has not succeeded in the last 14 days, or ever'
+
+  # A daily success: never fires.
+  - name: daily retention does not fire
+    interval: 1d
+    input_series:
+      - series: 'analytics_retention_last_success_timestamp_seconds{job="analytics_retention"}'
+        values: '946684800 946771200 946857600 946944000'
+    alert_rule_test:
+      - eval_time: 3d
+        alertname: AnalyticsRetentionNotReporting
+        exp_alerts: []

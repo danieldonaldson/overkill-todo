@@ -11,7 +11,7 @@ metadata:
   name: overkill-todo-db
 spec:
   instances: 1
-  imageName: ghcr.io/cloudnative-pg/postgresql:18
+  imageName: ghcr.io/cloudnative-pg/postgresql:18@sha256:899d3ed526b659d77935dde0e6bf2d69dbbf17d3d8c6486ca8cfd04bd3c18533
   bootstrap:
     initdb:
       database: overkill_todo
@@ -36,6 +36,10 @@ apiVersion: postgresql.cnpg.io/v1
 kind: ScheduledBackup
 metadata:
   name: overkill-todo-db-daily
+  annotations:
+    # After the database is healthy (ArgoCD's CNPG health check): created with it, an
+    # immediate backup fails before the plugin's sidecar is in its pod.
+    argocd.argoproj.io/sync-wave: '1'
 spec:
   schedule: '0 0 3 * * *'
   backupOwnerReference: self
@@ -44,3 +48,18 @@ spec:
   method: plugin
   pluginConfiguration:
     name: barman-cloud.cloudnative-pg.io
+---
+# The app's owner can't create extensions; the first migration's
+# `CREATE EXTENSION IF NOT EXISTS pg_stat_statements` finds it made here.
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: overkill-todo
+spec:
+  cluster:
+    name: overkill-todo-db
+  name: overkill_todo
+  owner: overkill_todo
+  extensions:
+    - name: pg_stat_statements
+      ensure: present

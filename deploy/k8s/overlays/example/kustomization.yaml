@@ -1,11 +1,13 @@
 # Copy per environment (staging, production). A deploy is a commit that changes a digest here.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-namespace: overkill-todo-production
 resources:
   - ../../base
   - object-store.yaml
-  # - backend-secrets.sealed.yaml   # SealedSecret or SOPS-encrypted; never a plain Secret
+  # Secrets are SopsSecrets in deploy/secrets/<env>/, never a plain Secret here.
+  # The base's NetworkPolicies leave the database no egress beyond its own
+  # instances: add the API server (CNPG) and the object store, as
+  # overlays/local/network-policies.yaml does for its cluster.
 images:
   - name: backend
     newName: ghcr.io/OWNER/REPO/backend
@@ -16,11 +18,26 @@ images:
 configMapGenerator:
   - name: backend-config
     literals:
+      # With DEV_MODE=false the backend refuses to start without APP_NAME, an
+      # OTLP endpoint, or real SMTP and Turnstile settings (backend/.env.example;
+      # the secret ones go in this environment's SopsSecret).
       - DEV_MODE=false
       - SERVER_HOST=0.0.0.0
       - SERVER_PORT=4322
+      - APP_NAME=Example App
       - FRONTEND_BASE_URL=https://app.example.com
       - MX_VALIDATION_ENABLED=true
+      - JWT_EXPIRATION_MINUTES=15
+      - REFRESH_TOKEN_EXPIRATION_DAYS=30
+      # Production cost (backend/.env.example): 64 MiB per hash.
+      - ARGON2_MEMORY_COST=65536
+      - ARGON2_TIME_COST=3
+      - ARGON2_PARALLELISM=4
+      - SMTP_FROM_NAME=Example App
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector.observability:4318
+      - OTEL_SERVICE_NAME=example-backend
+      - DEPLOYMENT_ENVIRONMENT=example
+      - LOG_FORMAT=json
   - name: web-config
     literals:
       - PUBLIC_TURNSTILE_SITE_KEY=
@@ -30,3 +47,12 @@ patches:
       - op: replace
         path: /spec/rules/0/host
         value: app.example.com
+      # A certificate from this environment's issuer (cert-manager), as
+      # overlays/local does with its own CA.
+      - op: add
+        path: /spec/tls
+        value: [{ hosts: [app.example.com], secretName: overkill-todo-tls }]
+      - op: add
+        path: /metadata/annotations
+        value:
+          cert-manager.io/cluster-issuer: CHANGE-ME

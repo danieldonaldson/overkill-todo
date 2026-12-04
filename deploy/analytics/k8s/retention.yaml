@@ -1,0 +1,66 @@
+# Deletes analytics data older than 90 days, daily (OT-005 D8), with the same
+# script and SQL as compose's `analytics-retention` service, run once per Job.
+# On success it pushes the time to VictoriaMetrics; AnalyticsRetentionNotSucceeding
+# (deploy/observability/alerts/overkill-todo.yml) alerts after two days without.
+#
+# The image is the database's own (psql and bash, nothing else needed).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: analytics-retention
+  namespace: analytics
+spec:
+  schedule: '30 4 * * *'
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 600
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels: { app.kubernetes.io/name: analytics-retention }
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 26
+            runAsGroup: 26
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: retention
+              image: ghcr.io/cloudnative-pg/postgresql:18@sha256:899d3ed526b659d77935dde0e6bf2d69dbbf17d3d8c6486ca8cfd04bd3c18533
+              command: [bash, /opt/retention/retention.sh, --once]
+              env:
+                - { name: PGHOST, value: umami-db-rw }
+                - { name: PGDATABASE, value: umami }
+                # The server's certificate, checked against CNPG's CA for this cluster.
+                - { name: PGSSLMODE, value: verify-full }
+                - { name: PGSSLROOTCERT, value: /etc/postgres-ca/ca.crt }
+                - name: PGUSER
+                  valueFrom: { secretKeyRef: { name: umami-db-app, key: username } }
+                - name: PGPASSWORD
+                  valueFrom: { secretKeyRef: { name: umami-db-app, key: password } }
+                - { name: RETENTION_SQL, value: /opt/retention/retention.sql }
+                - { name: VM_HOST, value: victoriametrics.observability }
+              resources:
+                requests: { cpu: 10m, memory: 32Mi }
+                limits: { memory: 64Mi }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: [ALL] }
+              volumeMounts:
+                - { name: script, mountPath: /opt/retention, readOnly: true }
+                - { name: ca, mountPath: /etc/postgres-ca, readOnly: true }
+          volumes:
+            - name: script
+              configMap: { name: analytics-retention }
+            # The CA's certificate only, never its key.
+            - name: ca
+              secret:
+                secretName: umami-db-ca
+                items: [{ key: ca.crt, path: ca.crt }]

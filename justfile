@@ -17,8 +17,6 @@ backend := "backend"
 web := "@overkill-todo/web"
 # Refuse npm releases younger than 24h, even if someone bypasses pnpm-workspace.yaml.
 pnpm := "env PNPM_CONFIG_MINIMUM_RELEASE_AGE=1440 pnpm"
-# Rule unit-test runner; same release as the vmalert image in compose.yaml.
-vmalert_tool := "victoriametrics/vmalert-tool:v1.156.0@sha256:5db1f962282311fe37212711fce72d55983a49a627c632feb38b318d949920fa"
 # Host-side DB access for sqlx / tests / psql. Matches compose.yaml.
 db_url := "postgres://overkill_todo:overkill_todo@localhost:" + env("DB_PORT", "5432") + "/overkill_todo"
 # Compose project: "overkill-todo" in the main checkout, per-worktree otherwise.
@@ -422,6 +420,34 @@ formal-coverage *args:
     ./scripts/formal-coverage.test.sh >/dev/null
     ./scripts/formal-coverage.sh {{args}}
 
+# ── Kubernetes ───────────────────────────────────────────────────────────────────
+# A local Talos VM that ArgoCD fills from Git. See deploy/k8s/README.md.
+
+# Create the local cluster (asks for sudo: the VM, its network, one firewall opening).
+[group('kubernetes')]
+k8s-up:
+    ./scripts/k8s.sh up
+
+# Destroy the local cluster, including a half-created one.
+[group('kubernetes')]
+k8s-down:
+    ./scripts/k8s.sh down
+
+# What is out of sync, failing or stuck in the local cluster.
+[group('kubernetes')]
+k8s-status:
+    ./scripts/k8s.sh status
+
+# First run only: start the cluster's database empty. Refused if any backup exists.
+[group('kubernetes')]
+k8s-db-init:
+    ./scripts/k8s.sh db-init
+
+# Render every Kubernetes manifest and check it against its schema. Network, no keys.
+[group('kubernetes')]
+k8s-check:
+    ./scripts/k8s-check.sh
+
 # ── Secrets & security ───────────────────────────────────────────────────────────
 # SOPS + age. Policy: deploy/secrets/access.yaml. See deploy/secrets/README.md.
 
@@ -489,17 +515,9 @@ obs-wipe:
 # Check the observability config with the pinned images (part of `just ci`):
 # collector config, alert rule unit tests, and both Alertmanager configs.
 [group('observability')]
-[doc('Check collector config, alert rule unit tests and both Alertmanager configs with the pinned images.')]
+[doc('Check collector configs, alert rule unit tests and the Alertmanager configs with the pinned images.')]
 obs-check:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    images=$(docker compose --profile observability config --images)
-    obs=$PWD/deploy/observability
-    docker run --rm -v "$obs/collector/config.yaml:/c.yaml:ro" "$(grep opentelemetry-collector <<<"$images")" validate --config=/c.yaml
-    docker run --rm -v "$obs/alerts:/alerts:ro" {{vmalert_tool}} unittest --disableAlertgroupLabel --files=/alerts/tests/*.yml
-    for f in alertmanager.yml alertmanager.prod.yml; do
-      docker run --rm --entrypoint amtool -v "$obs/alertmanager:/am:ro" "$(grep alertmanager <<<"$images")" check-config "/am/$f"
-    done
+    ./scripts/obs-check.sh
 
 # Umami web analytics (OT-005) on http://localhost:3001. Reports are local-only;
 # the edge exposes just /stats/script.js and /stats/api/send. See README.
@@ -585,4 +603,4 @@ ci: ci-checks verify models protocols
 
 # The rest of `ci`, in order: static checks first, then tests.
 [group('ci')]
-ci-checks: toolchain-check fmt-check fmt-check-js lint lint-release deny machete lint-js obs-check secrets-check threat-model-check formal-coverage test test-integration db-prepare-check api-types-check fuzz-api-test fuzz-api test-web test-loadtest e2e
+ci-checks: toolchain-check fmt-check fmt-check-js lint lint-release deny machete lint-js obs-check secrets-check k8s-check threat-model-check formal-coverage test test-integration db-prepare-check api-types-check fuzz-api-test fuzz-api test-web test-loadtest e2e

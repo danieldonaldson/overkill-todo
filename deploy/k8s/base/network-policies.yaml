@@ -1,0 +1,106 @@
+# What the app and its database may reach (OT-014 4.2), as plain NetworkPolicies
+# so any CNI enforces them. Each policy lists both directions, so a pod is
+# default-deny even on a cluster without a cluster-wide one. What depends on
+# the cluster goes in its overlay: the database's egress to the API server
+# (CNPG's instance manager reads its Cluster), and anything outside it.
+#
+# The edge is Traefik in the `traefik` namespace; another edge changes the
+# `from` here. Kubelet's probes come from the node, which CNIs allow.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: backend
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: backend }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: traefik }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: traefik }
+      ports: [{ port: 4322, protocol: TCP }]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: { cnpg.io/cluster: overkill-todo-db }
+      ports: [{ port: 5432, protocol: TCP }]
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    # Turnstile's siteverify (HTTPS) and SMTP submission, both on the public
+    # internet at addresses that change; nothing private.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]
+      ports:
+        - { port: 443, protocol: TCP }
+        - { port: 587, protocol: TCP }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: web
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: web }
+  # Static files: no egress at all.
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: traefik }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: traefik }
+      ports: [{ port: 8080, protocol: TCP }]
+---
+# The instances, and CNPG's Jobs for this cluster (initdb, join, recovery),
+# which carry the same label.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: database
+spec:
+  podSelector:
+    matchLabels: { cnpg.io/cluster: overkill-todo-db }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: backend }
+      ports: [{ port: 5432, protocol: TCP }]
+    # Replication, and each instance's status port, which the primary reads.
+    - from:
+        - podSelector:
+            matchLabels: { cnpg.io/cluster: overkill-todo-db }
+      ports:
+        - { port: 5432, protocol: TCP }
+        - { port: 8000, protocol: TCP }
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: cnpg-system }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: cloudnative-pg }
+      ports: [{ port: 8000, protocol: TCP }]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: { cnpg.io/cluster: overkill-todo-db }
+      ports:
+        - { port: 5432, protocol: TCP }
+        - { port: 8000, protocol: TCP }
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }

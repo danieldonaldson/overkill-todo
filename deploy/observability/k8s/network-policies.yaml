@@ -1,0 +1,339 @@
+# What the stack may reach (OT-014 D16), as plain NetworkPolicies, each listing
+# both directions, so every part is default deny on any CNI. Policies add up,
+# so the app's side (the backend's OTLP and probe, the database's exporter) is
+# here too, beside what it serves, and the base knows nothing of the stack.
+# Traefik's egress to the collector is the cluster's (cluster/policies/traefik.yaml).
+# Kubelet's probes come from the node, which CNIs allow.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: otel-collector
+  namespace: observability
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: otel-collector }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    # OTLP: the backend over HTTP, Traefik and the log agent over gRPC.
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: overkill-todo }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: backend }
+      ports: [{ port: 4318, protocol: TCP }]
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: traefik }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: traefik }
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: observability-logs }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: log-agent }
+      ports: [{ port: 4317, protocol: TCP }]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: tempo }
+      ports: [{ port: 4318, protocol: TCP }]
+    - to:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: victorialogs }
+      ports: [{ port: 9428, protocol: TCP }]
+    # Metrics out, and its scrape of VictoriaMetrics itself.
+    - to:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: victoriametrics }
+      ports: [{ port: 8428, protocol: TCP }]
+    # The other scrape targets.
+    - to:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: vmalert }
+      ports: [{ port: 8880, protocol: TCP }]
+    - to:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: alertmanager }
+      ports: [{ port: 9093, protocol: TCP }]
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: overkill-todo }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: postgres-exporter }
+      ports: [{ port: 9187, protocol: TCP }]
+    # The backend's readiness, for BackendDown.
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: overkill-todo }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: backend }
+      ports: [{ port: 4322, protocol: TCP }]
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: log-agent
+  namespace: observability-logs
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: log-agent }
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: observability }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: otel-collector }
+      ports: [{ port: 4317, protocol: TCP }]
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: tempo
+  namespace: observability
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: tempo }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: otel-collector }
+      ports: [{ port: 4318, protocol: TCP }]
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: grafana }
+      ports: [{ port: 3200, protocol: TCP }]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: victorialogs
+  namespace: observability
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: victorialogs }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: otel-collector }
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: grafana }
+      ports: [{ port: 9428, protocol: TCP }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: victoriametrics
+  namespace: observability
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: victoriametrics }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: otel-collector }
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: vmalert }
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: grafana }
+      ports: [{ port: 8428, protocol: TCP }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: vmalert
+  namespace: observability
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: vmalert }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: otel-collector }
+      ports: [{ port: 8880, protocol: TCP }]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: victoriametrics }
+      ports: [{ port: 8428, protocol: TCP }]
+    - to:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: alertmanager }
+      ports: [{ port: 9093, protocol: TCP }]
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: alertmanager
+  namespace: observability
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: alertmanager }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: vmalert }
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: otel-collector }
+      ports: [{ port: 9093, protocol: TCP }]
+  egress:
+    # SMTP submission to the sandbox, on the public internet at addresses that
+    # change; nothing private.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]
+      ports: [{ port: 587, protocol: TCP }]
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: grafana
+  namespace: observability
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: grafana }
+  # No ingress: port-forward enters the pod's own network namespace.
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: tempo }
+      ports: [{ port: 3200, protocol: TCP }]
+    - to:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: victorialogs }
+      ports: [{ port: 9428, protocol: TCP }]
+    - to:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: victoriametrics }
+      ports: [{ port: 8428, protocol: TCP }]
+    # The logs datasource plugin, from grafana.com (its init container).
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]
+      ports: [{ port: 443, protocol: TCP }]
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+---
+# The app's side.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: backend-telemetry
+  namespace: overkill-todo
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: backend }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: observability }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: otel-collector }
+      ports: [{ port: 4322, protocol: TCP }]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: observability }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: otel-collector }
+      ports: [{ port: 4318, protocol: TCP }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres-exporter
+  namespace: overkill-todo
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: postgres-exporter }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: observability }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: otel-collector }
+      ports: [{ port: 9187, protocol: TCP }]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: { cnpg.io/cluster: overkill-todo-db }
+      ports: [{ port: 5432, protocol: TCP }]
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: database-monitoring
+  namespace: overkill-todo
+spec:
+  podSelector:
+    matchLabels: { cnpg.io/cluster: overkill-todo-db }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: postgres-exporter }
+      ports: [{ port: 5432, protocol: TCP }]

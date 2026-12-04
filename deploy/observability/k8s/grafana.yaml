@@ -1,0 +1,121 @@
+# Grafana with compose's provisioning and dashboards. No Ingress: reached only
+# by port-forward (deploy/k8s/README.md), as production's is only by SSH tunnel.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: grafana
+  namespace: observability
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 1Gi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana
+  namespace: observability
+  annotations:
+    # Restart on a change to a Secret it reads (cluster/reloader, D3).
+    reloader.stakater.com/auto: 'true'
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app.kubernetes.io/name: grafana }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: grafana }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 472
+        runAsGroup: 472
+        seccompProfile: { type: RuntimeDefault }
+      initContainers:
+        # Compose's grafana-plugins: the logs datasource at compose's version,
+        # from grafana.com (its egress, network-policies.yaml), and nothing else
+        # on the data volume, where a downloaded plugin would win over the image's.
+        - name: plugins
+          image: grafana/grafana
+          command: [/bin/sh, -ec]
+          args:
+            - >-
+              mkdir -p /var/lib/grafana/plugins &&
+              find /var/lib/grafana/plugins -mindepth 1 -maxdepth 1 ! -name victoriametrics-logs-datasource -exec rm -rf {} + &&
+              grafana cli --pluginsDir /var/lib/grafana/plugins plugins install victoriametrics-logs-datasource 0.33.1
+          resources:
+            limits: { memory: 128Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/grafana }
+            - { name: tmp, mountPath: /tmp }
+      containers:
+        - name: grafana
+          image: grafana/grafana
+          env:
+            - { name: GF_AUTH_ANONYMOUS_ENABLED, value: 'false' }
+            - { name: GF_USERS_ALLOW_SIGN_UP, value: 'false' }
+            - { name: GF_AUTH_DISABLE_LOGIN_FORM, value: 'false' }
+            - { name: GF_SECURITY_ADMIN_USER, value: admin }
+            - { name: GF_SECURITY_ADMIN_PASSWORD__FILE, value: /etc/grafana/admin/password }
+            - { name: GF_SERVER_ROOT_URL, value: 'http://localhost:3000' }
+            - { name: GF_ANALYTICS_REPORTING_ENABLED, value: 'false' }
+            - { name: GF_ANALYTICS_CHECK_FOR_UPDATES, value: 'false' }
+            # No plugins fetched at start. Grafana 13 otherwise replaces its own
+            # bundled datasources (Tempo, Prometheus) with whatever grafana.com
+            # has, which a read-only root refuses, leaving them unregistered.
+            - { name: GF_PLUGINS_PREINSTALL_DISABLED, value: 'true' }
+          ports:
+            - { name: http, containerPort: 3000 }
+          readinessProbe:
+            httpGet: { path: /api/health, port: http }
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            # OOM-killed at 256Mi rendering Explore (compose, OT-001 slice 1).
+            limits: { memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: admin, mountPath: /etc/grafana/admin, readOnly: true }
+            - {
+                name: datasources,
+                mountPath: /etc/grafana/provisioning/datasources,
+                readOnly: true,
+              }
+            - {
+                name: dashboard-provider,
+                mountPath: /etc/grafana/provisioning/dashboards,
+                readOnly: true,
+              }
+            - { name: dashboards, mountPath: /etc/grafana/dashboards, readOnly: true }
+            - { name: data, mountPath: /var/lib/grafana }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: admin
+          secret: { secretName: grafana-admin-v1 }
+        - name: datasources
+          configMap: { name: grafana-datasources }
+        - name: dashboard-provider
+          configMap: { name: grafana-dashboard-provider }
+        - name: dashboards
+          configMap: { name: grafana-dashboards }
+        - name: data
+          persistentVolumeClaim: { claimName: grafana }
+        - name: tmp
+          emptyDir: { sizeLimit: 64Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana
+  namespace: observability
+spec:
+  selector: { app.kubernetes.io/name: grafana }
+  ports:
+    - { name: http, port: 3000, targetPort: http }

@@ -1,4 +1,7 @@
 # One origin: /api → backend, everything else → web. Host and TLS come from the overlay.
+# /stats/ answers 404 (the edge contract in deploy/compose/README.md): the
+# backend has no such route, for any method. Umami's two paths, when it runs,
+# are more specific and win.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -9,6 +12,12 @@ spec:
       http:
         paths:
           - path: /api
+            pathType: Prefix
+            backend:
+              service: { name: backend, port: { name: http } }
+          # The slash matters: Traefik matches a Prefix as a string, so `/stats`
+          # would take `/statistics` too.
+          - path: /stats/
             pathType: Prefix
             backend:
               service: { name: backend, port: { name: http } }

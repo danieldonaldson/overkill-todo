@@ -1,0 +1,130 @@
+# What analytics may reach (OT-014 D16), as plain NetworkPolicies listing both
+# directions, but for the database's API server path, which only Cilium can
+# name. Traefik's egress to Umami and the CNPG operator's to the database are
+# the cluster's (cluster/policies/). Kubelet's probes come from the node.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: umami
+  namespace: analytics
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: umami }
+  # Telemetry and update checks are off: nothing outside the cluster.
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: traefik }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: traefik }
+      ports: [{ port: 3000, protocol: TCP }]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: { cnpg.io/cluster: umami-db }
+      ports: [{ port: 5432, protocol: TCP }]
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: analytics-retention
+  namespace: analytics
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: analytics-retention }
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: { cnpg.io/cluster: umami-db }
+      ports: [{ port: 5432, protocol: TCP }]
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: observability }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: victoriametrics }
+      ports: [{ port: 8428, protocol: TCP }]
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+---
+# The instance, and CNPG's Jobs for this cluster (initdb), which carry the
+# same label. One instance: no replication path.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: umami-db
+  namespace: analytics
+spec:
+  podSelector:
+    matchLabels: { cnpg.io/cluster: umami-db }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: umami }
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: analytics-retention }
+      ports: [{ port: 5432, protocol: TCP }]
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: cnpg-system }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: cloudnative-pg }
+      ports: [{ port: 8000, protocol: TCP }]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+---
+# CNPG's instance manager and Jobs read and update their Cluster.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: umami-db-api-server
+  namespace: analytics
+spec:
+  endpointSelector:
+    matchLabels: { cnpg.io/cluster: umami-db }
+  egress:
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports: [{ port: '6443', protocol: TCP }]
+---
+# VictoriaMetrics' side: policies add up, so the stack's own stays unaware of
+# analytics.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: victoriametrics-analytics-retention
+  namespace: observability
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: victoriametrics }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: analytics }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: analytics-retention }
+      ports: [{ port: 8428, protocol: TCP }]

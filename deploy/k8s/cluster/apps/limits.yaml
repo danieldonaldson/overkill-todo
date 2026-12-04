@@ -1,0 +1,93 @@
+# A memory limit for any container that doesn't set one (D12, 4.3), such as
+# ArgoCD's Redis password Job. Charts here set their own; this catches the rest.
+# Not in kube-system: Cilium's agent deliberately has none.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: default-memory
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '-5'
+spec:
+  limits:
+    - type: Container
+      default: { memory: 256Mi }
+      defaultRequest: { memory: 64Mi }
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: default-memory
+  namespace: sops-operator
+  annotations:
+    argocd.argoproj.io/sync-wave: '-5'
+spec:
+  limits:
+    - type: Container
+      default: { memory: 256Mi }
+      defaultRequest: { memory: 64Mi }
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: default-memory
+  namespace: reloader
+  annotations:
+    argocd.argoproj.io/sync-wave: '-5'
+spec:
+  limits:
+    - type: Container
+      default: { memory: 256Mi }
+      defaultRequest: { memory: 64Mi }
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: default-memory
+  namespace: local-path-storage
+  annotations:
+    argocd.argoproj.io/sync-wave: '-5'
+spec:
+  limits:
+    - type: Container
+      default: { memory: 256Mi }
+      defaultRequest: { memory: 64Mi }
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: default-memory
+  namespace: cnpg-system
+  annotations:
+    argocd.argoproj.io/sync-wave: '-5'
+spec:
+  limits:
+    - type: Container
+      default: { memory: 256Mi }
+      defaultRequest: { memory: 64Mi }
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: default-memory
+  namespace: cert-manager
+  annotations:
+    argocd.argoproj.io/sync-wave: '-5'
+spec:
+  limits:
+    - type: Container
+      default: { memory: 256Mi }
+      defaultRequest: { memory: 64Mi }
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: default-memory
+  namespace: traefik
+  annotations:
+    argocd.argoproj.io/sync-wave: '-5'
+spec:
+  limits:
+    - type: Container
+      default: { memory: 256Mi }
+      defaultRequest: { memory: 64Mi }

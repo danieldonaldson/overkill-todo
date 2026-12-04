@@ -1,0 +1,27 @@
+# Umami's database (OT-014 D9): its own CNPG cluster, one instance, with no
+# backup plugin, no WAL archiving and no ScheduledBackup, so no analytics data
+# reaches the account backups. CNPG creates the `umami-db-app` Secret, whose
+# `uri` is Umami's DATABASE_URL.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: umami-db
+  namespace: analytics
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:18@sha256:899d3ed526b659d77935dde0e6bf2d69dbbf17d3d8c6486ca8cfd04bd3c18533
+  bootstrap:
+    initdb:
+      database: umami
+      owner: umami
+  postgresql:
+    parameters:
+      # Drops DETAIL lines, which can hold row values (OT-013 D9).
+      log_error_verbosity: terse
+  storage:
+    size: 1Gi
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 256Mi }
